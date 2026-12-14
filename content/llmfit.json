@@ -1,8 +1,8 @@
 {
   "slug": "llmfit",
   "repo": "AlexsJones/llmfit",
-  "title": "llmfit：你的显卡到底能跑多大的模型？",
-  "summary": "从 7B 模型的显存算术讲起，拆解硬件探测、量化、KV 缓存和推荐评分。",
+  "title": "llmfit：一张显卡，到底能跑什么模型？",
+  "summary": "从一笔显存账看懂量化，再顺着推荐结果读硬件探测、适配评分、实测与多机布局。",
   "tags": [
     "本地 AI",
     "Rust",
@@ -11,55 +11,289 @@
   "starsToday": 202,
   "diagram": [
     [
-      "探测硬件",
-      "CPU · RAM · GPU · 可用显存"
+      "盘点本机资源",
+      "CPU、内存、GPU、可用显存和后端"
     ],
     [
-      "估算运行",
-      "权重 · KV 缓存 · 运行模式"
+      "做一轮纸上试跑",
+      "模型目录、量化、上下文与运行位置"
     ],
     [
-      "输出推荐",
-      "按用途排序 · 再用实测校准"
+      "得到候选与证据",
+      "适配等级、速度估计和已匹配的实测来源"
     ]
   ],
   "sections": [
     [
-      "先看场景",
-      "同样叫 7B 的模型，一个版本在电脑上流畅，另一个可能根本加载不起来。llmfit 先读取机器配置，再把模型、量化版本和运行时组合排成一张候选清单。它不是另一个推理引擎；真正生成文本的是 llama.cpp、Ollama、MLX 或对应的后端。"
+      "先把问题讲明白：硬盘放得下，显卡未必能跑",
+      [
+        "你下载一个「7B、4 位」的模型。朋友的 8 GiB 卡能跑，你的同规格卡却报错；改成读长文档，原本能跑的版本又明显变慢。显存像做菜的台面，不等于硬盘这个储藏室。权重文件拿出来要占台面，运行中的临时状态也要有位置；别的程序还可能占着一角。",
+        "llmfit 像量尺寸、列备选的工具。真正生成文本的是 Ollama、llama.cpp、MLX、vLLM 等运行时。在本文固定的源码快照 bfb9fc4 中，仓库 Cargo 工作区版本为 1.1.24，不等于本站认定它是最新发行版。以下数字是手算示意，未运行硬件基准。"
+      ]
     ],
     [
-      "用一道显存算术题理解量化",
-      "假设模型正好有 70 亿参数，FP16 每个参数 2 字节，仅权重约 14 GB；理想的 4 位表示只需约 3.5 GB。这里的 GB 按十进制，4 位数字不含分组尺度等额外开销，也不是某个具体模型文件的大小。推理还需要运行时缓冲和 KV 缓存：后者保存之前 token 的注意力键值，避免每生成一个 token 都重新算整段文本。上下文越长，缓存通常越大。所以「权重装得下」不等于「实际工作负载跑得稳」。"
+      "算清权重、量化和 KV 缓存",
+      [
+        "7B 大约是 70 亿个参数。参数可以先理解为模型训练出的许多数字。用 FP16 存，每个数字 2 字节，纯权重约 14 GB。理想 4 位仅需 3.50 GB，但容器里还要记录分组缩放等信息；这个快照对 Q4_K_M 估算约 0.58 字节/参数，举例得到 4.06 GB，也就是 3.78 GiB。GB 与 GiB 不是同一个单位。",
+        "假设模型有 32 层、8 个 KV 头、每头 128 维。可把 KV 缓存理解为模型为已读过的文字留的工作笔记：Key 和 Value 两份，各按元素精度存。FP16 的估法为 2 × 层数 × KV 头数 × 每头维度 × token 数 × 2 字节。8,192 token 得 1 GiB，32,768 token 得 4 GiB。所以这张 8 GiB 卡跑短上下文尚有余量，跑长上下文仅两项就约 7.78 GiB。运行时缓冲和其他程序还没算；权重 4 位也不会自动让 KV 同样 4 位。"
+      ]
     ],
     [
-      "进源码：硬件探测与排序分离",
-      "先读 hardware.rs：SystemSpecs 区分总显存、当前可用显存和统一内存；拿不到可靠的实时值时不会假装都有。再读 fit.rs：CalcConfig 里既有上下文上限和带宽效率系数，也有按用途设置的权重。代码给通用用途的质量、速度、适配、上下文四项默认权重分别是 45%、30%、15%、10%，编程用途各项权重不同。这个排名表达的是工具的取舍，不是模型在你的业务数据上的准确率。"
+      "打开仓库：三个程序，一套判断核心",
+      [
+        "根目录 Cargo.toml 声明三个工作区成员：llmfit-core 是共享分析库，llmfit-tui 包含终端界面、CLI 及服务入口，llmfit-desktop 是 Tauri 桌面应用；默认工作区构建选 core 和 tui。把界面和规则分开，换入口不必另写一套显存公式。",
+        "从 llmfit-tui/src/main.rs 追命令入口，看 hardware.rs 怎么给出 SystemSpecs，再到 models.rs 看内置模型目录，最后读 analysis.rs 怎样组装和排序 ModelFit。维护脚本读取 Hugging Face 的元数据，目录快照随程序分发；它不是打开界面就下载所有模型文件。"
+      ]
     ],
     [
-      "上手验证：先做筛选，再测真实负载",
-      "安装前从上游 Releases 确认适用版本。先在同一台机器选两个能跑的量化版本，记录后端、可用显存和上下文设置，再用相同提示分别测首字延迟与后续 tok/s。短提示得分好，不代表长文档或多并发也好。多卡还要看推理后端的切分方式与互联；两张卡的铭牌显存加在一起，不是一块同等大小的显存。本文未运行硬件基准。"
+      "推荐第一关：格式兼容和空间余量",
+      [
+        "GPU 后端是 CUDA、Metal 等硬件加速接口；运行时是 llama.cpp、MLX 等执行模型的软件。候选要先匹配后端与格式，再尝试具体量化和上下文预算。这个快照默认用于估算的上下文上限为 8,192 token，不是照抄模型宣传的最大上下文。独显优先看能读到的剩余显存；统一内存是共享池，不能把 GPU 和系统的数字再加一次。",
+        "估算占用占资源池不超过 60%、85%、98% 时分别对应 Perfect、Good、Marginal，超过 98% 为 Too Tight；纯 GPU、张量并行有机会拿到 Perfect，卸载到系统内存或 CPU 路径最高 Good。这里讲的都是该快照中的适配规则，不保证某个驱动、模型格式、业务延迟一定合格。"
+      ]
+    ],
+    [
+      "推荐第二关：评分不能替你判断效果",
+      [
+        "通用用途默认按质量 45%、速度 30%、适配 15%、上下文 10% 加权。选聊天用途更看重速度，选推理用途更看重质量。质量项是基于模型规模、量化和用途等因素的评分，不是拿你的提示词测出来的正确率。",
+        "CPU 卸载像旁边再借一张桌子，但每次来回搬都要时间。MoE（混合专家）模型每次生成可能只用部分子网络，不代表磁盘或加载时只需这部分权重。要找适合你业务的模型，先用工具将几百个候选缩到几个，然后用自己的任务测，不要买最高分那一行。"
+      ]
+    ],
+    [
+      "看速度：首字等待和生成速度是两回事",
+      [
+        "prefill 是模型处理全部输入，影响首 token 等待；decode 是逐步输出，影响后续每秒 token。对一部分低批量稠密模型，可以用「带宽 ÷ 权重大小 × 效率」理解为什么更大的模型写字更慢，但这不是每个架构和并发量的通式。缺少对应算力参数时，某些首 token 估计可以留空，空值不是零。",
+        "硬件匹配时，上游可以优先使用本机记录，再参考匹配的社区数据或校准过的估算，展示时要区分测量与预测。两台同型号 GPU，也可能被驱动、PCIe、运行时、模型格式或并发改变结果。把短提示测试和长提示测试分开，别拿某个 tok/s 数字概括体验。"
+      ]
+    ],
+    [
+      "从单机到集群：为什么不能只算显存加法",
+      [
+        "张量并行是几张卡一起处理同一层不同部分，要求频繁通信；流水线并行把不同层留给不同阶段，结果依次传递。能分成多少份受运行时与模型结构约束，不是把 4 张 24 GiB 卡当成一张 96 GiB 卡就行。",
+        "集群计划能从 Ray、Kubernetes 或人工配置读机器清单，为支持的 vLLM 布局给估算。Kubernetes 的资源是查询瞬间的整卡调度视图，不等于知道每块卡实时还空多少显存；跨节点速度也不含所有调度和网络变数。计划器不替你部署或锁定机器。"
+      ]
+    ],
+    [
+      "验证路线：从只读盘点到 A/B 实测",
+      [
+        "先核对官方发行版本，用 llmfit system 查看硬件识别，再用源码对应版本的 recommend 或 plan 列两个量化或上下文配置。不要在未确认检测结果时直接下载几十 GB 权重，也不必为本地筛选对公网开放 API。",
+        "最后把同一提示词分别交给同一后端运行，记录峰值显存、首 token 时间、后续 tok/s 并用更长输入复测。上游 CI 和内存估算测试能帮助理解实现边界，不能替代你机器上的实际稳定性和任务效果。代码使用 MIT 许可，不表示目录里的所有模型权重也同一许可。"
+      ]
     ]
   ],
   "sources": [
     [
-      "上游 README 与安装入口",
-      "https://github.com/AlexsJones/llmfit"
+      "快照 README",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/README.md"
     ],
     [
-      "硬件探测 · hardware.rs",
-      "https://github.com/AlexsJones/llmfit/blob/main/llmfit-core/src/hardware.rs"
+      "llmfit-core/src/hardware.rs",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/hardware.rs"
     ],
     [
-      "评分与估算 · fit.rs",
-      "https://github.com/AlexsJones/llmfit/blob/main/llmfit-core/src/fit.rs"
+      "llmfit-core/src/models.rs",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/models.rs"
     ],
     [
-      "官方项目基准测试指南",
-      "https://github.com/AlexsJones/llmfit/blob/main/docs/benchmarking.md"
+      "llmfit-core/src/fit.rs",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/fit.rs"
+    ],
+    [
+      "llmfit-core/src/analysis.rs",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/analysis.rs"
+    ],
+    [
+      "命令参考",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/docs/cli.md"
+    ],
+    [
+      "实测指南",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/docs/benchmarking.md"
+    ],
+    [
+      "集群与限制",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/docs/cluster.md"
+    ],
+    [
+      "Rust CI",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/.github/workflows/ci.yml"
+    ],
+    [
+      "MIT 许可",
+      "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/LICENSE"
+    ],
+    [
+      "LM Studio 加载估算",
+      "https://lmstudio.ai/docs/cli/local-models/load"
+    ],
+    [
+      "Accelerate 模型体积估算",
+      "https://huggingface.co/docs/accelerate/v0.25.0/en/usage_guides/model_size_estimator"
     ]
   ],
   "date": "2026-12-14",
   "observed": "2026-12-14 09:47（北京时间）",
-  "trending": "https://github.com/trending?since=daily"
+  "trending": "https://github.com/trending?since=daily",
+  "format": "deep",
+  "takeaway": "为什么两台标称显存相同的电脑可能跑出不同结果，以及如何在下载前筛选、下载后实测。",
+  "verdict": [
+    [
+      "它做什么",
+      "探测电脑硬件，把模型、权重精度和推理后端组合成可比较的候选清单。它本身不是推理后端。"
+    ],
+    [
+      "解决什么问题",
+      "在下载大模型之前，先排除显存明显不够或安装后很可能太慢的组合。"
+    ],
+    [
+      "实用价值",
+      "多模型、多机器或准备换显卡时值得用。已经决定用 LM Studio 跑一个确定的模型，先用它的内置内存估算和实测，没必要多装一层。"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "竞品与替代：先选模型，还是已选模型？",
+    "headers": [
+      "选择",
+      "擅长做什么",
+      "何时优先用"
+    ],
+    "rows": [
+      [
+        "llmfit",
+        "给多种本地模型、量化和运行模式排序",
+        "还在选模型，或想横向比较机器"
+      ],
+      [
+        [
+          "LM Studio",
+          "https://lmstudio.ai/docs/cli/local-models/load"
+        ],
+        "给指定模型和加载参数估算内存，并可实际运行",
+        "已用 LM Studio，只想知道这一份模型文件能否装进去"
+      ],
+      [
+        [
+          "Hugging Face Accelerate",
+          "https://huggingface.co/docs/accelerate/v0.25.0/en/usage_guides/model_size_estimator"
+        ],
+        "按模型名称、数据类型估算模型本身的加载内存",
+        "已在 Transformers/Accelerate 生态，需要权重规模估值；应用运行额外开销仍要另查"
+      ]
+    ],
+    "note": "是功能和工作流比较，不是对三者的预测准确率实测。"
+  },
+  "figures": [
+    {
+      "after": 2,
+      "kind": "table",
+      "caption": "同一假设 7B 模型，权重和 KV 分开算",
+      "headers": [
+        "配置",
+        "权重",
+        "FP16 KV",
+        "总计（未算运行时）"
+      ],
+      "rows": [
+        [
+          "FP16 / 8,192 token",
+          "13.04 GiB",
+          "1.00 GiB",
+          "14.04 GiB"
+        ],
+        [
+          "Q4_K_M / 8,192 token",
+          "3.78 GiB",
+          "1.00 GiB",
+          "4.78 GiB"
+        ],
+        [
+          "Q4_K_M / 32,768 token",
+          "3.78 GiB",
+          "4.00 GiB",
+          "7.78 GiB"
+        ]
+      ],
+      "note": "假设标准注意力。滑动窗口、压缩 KV、混合模型会有不同计算路径。"
+    },
+    {
+      "after": 3,
+      "kind": "table",
+      "caption": "从命令行到排序的源码地图",
+      "headers": [
+        "源码入口",
+        "在链路中的任务"
+      ],
+      "rows": [
+        [
+          [
+            "Cargo.toml",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/Cargo.toml"
+          ],
+          "Rust 工作区成员"
+        ],
+        [
+          [
+            "llmfit-tui/src/main.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-tui/src/main.rs"
+          ],
+          "CLI 和终端入口"
+        ],
+        [
+          [
+            "llmfit-core/src/hardware.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/hardware.rs"
+          ],
+          "硬件和可用资源"
+        ],
+        [
+          [
+            "llmfit-core/src/models.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/models.rs"
+          ],
+          "模型目录、量化与缓存"
+        ],
+        [
+          [
+            "llmfit-core/src/fit.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/fit.rs"
+          ],
+          "适配等级及任务权重"
+        ],
+        [
+          [
+            "llmfit-core/src/analysis.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/analysis.rs"
+          ],
+          "组装结果、校准并排名"
+        ],
+        [
+          [
+            "llmfit-core/src/bench.rs",
+            "https://github.com/AlexsJones/llmfit/blob/bfb9fc49940a4a86ae4a548e89a707dfaf1514fd/llmfit-core/src/bench.rs"
+          ],
+          "记录实测数据"
+        ]
+      ]
+    },
+    {
+      "after": 6,
+      "kind": "flow",
+      "caption": "同一个问题经历的三段时间",
+      "rows": [
+        [
+          "读入整段提示",
+          "prefill 先处理输入，长文档和计算能力更相关"
+        ],
+        [
+          "等到第一个 token",
+          "首字延迟不能由后续生成速率直接推算"
+        ],
+        [
+          "继续逐字生成",
+          "看 tok/s，并观察显存与并发变化"
+        ]
+      ]
+    }
+  ]
 }

@@ -1,8 +1,8 @@
 {
   "slug": "libredesk",
   "repo": "abhinavxd/libredesk",
-  "title": "LibreDesk：一个二进制，为什么部署还要三个服务？",
-  "summary": "顺着一封客户邮件，看统一收件箱、业务规则、数据库与部署边界。",
+  "title": "LibreDesk：跟一封错扣费邮件，读懂整个客服系统",
+  "summary": "从一封客户来信读懂双前端、Go 服务、数据库、异步投递、SLA 和自托管运维。",
   "tags": [
     "自托管",
     "Go",
@@ -11,51 +11,315 @@
   "starsToday": 134,
   "diagram": [
     [
-      "客户发来消息",
-      "邮件 · 网页聊天 · WhatsApp"
+      "收一条消息",
+      "邮件、网站聊天和 WhatsApp 进各自渠道入口"
     ],
     [
-      "进入共享收件箱",
-      "客服团队 · 标签 · 分配规则"
+      "处理一段会话",
+      "认出联系人、分配团队、持久化与同步界面"
     ],
     [
-      "持续处理",
-      "跟进状态 · SLA · 回复"
+      "完成一次回复",
+      "公开回复先入待发送记录，再交给后台投递"
     ]
   ],
   "sections": [
     [
-      "先看场景",
-      "三个人共用一个客服邮箱，最容易遇到两种问题：两个人回复同一条消息，或者每个人都以为别人已经回复。LibreDesk 把不同渠道的对话收在共享界面，给每个对话加上负责人、标签和状态，让交接有据可查。"
+      "一封错扣费邮件，为什么不能只放在邮箱里",
+      [
+        "客户给支持邮箱发来一封信：「订单扣款两次」，附一张截图。三个人共用邮箱，最麻烦的不是看不到信，而是两个人都回复，或每个人都以为轮不到自己。LibreDesk 的共享收件箱给这件事加上负责人、归属团队、状态和可追踪的时间线。",
+        "全文用一个虚构工单演示：消息进入「订单问题」收件箱，规则把含「扣款」的会话交给账务组，客服先写一条内部备注，再公开请客户补订单编号。示例不是产品默认规则。本文固定源码 554b77b，未运行服务、连接真实渠道或做压测。"
+      ]
     ],
     [
-      "从一条消息理解工作流",
-      "以邮件为例：消息进入收件箱后，可以按用户配置的规则分给团队，客服用已有回复模板处理，需要别人接手时再修改负责人。服务级别协议（SLA）则是一个团队承诺的响应时间目标，不是自动把问题解决的功能。邮件、网页聊天和 WhatsApp 可以出现在统一界面，但渠道接入方式仍各不相同。"
+      "两套网页，一个 Go 应用，但整套不只一个进程",
+      [
+        "仓库用同一套代码管理 Go 后端、Vue 的客服面板和 Vue 的访客聊天组件。前端 package.json 分开定义面板和组件的构建任务。Makefile 会用 stuffbin 把前端成品和多语言资料、邮件模板、SQL 等资源装进 Go 程序。你可以只发布一个应用产物，但数据库和 Redis 运行依赖仍在。",
+        "cmd/main.go 负责把数据库相关模块、Redis、通知、WebSocket、HTTP 和后台任务接起来。cmd/handlers.go 像网址目录，把会话、消息、负责人和搜索绑定到处理函数，后端再检查身份与权限。前端不显示一个按钮和服务器不会让用户操作，是两件事。"
+      ]
     ],
     [
-      "进部署文件：单二进制不是单依赖",
-      "上游 README 把它描述为 Go 后端与 Vue 前端，应用以单个二进制分发。但 docker-compose.yml 里实际列了 app、PostgreSQL 和 Redis 三个服务，并通过本地目录挂载上传文件和配置。工程上，「一个应用发布产物」和「整套生产环境只需要一个进程」是两回事。schema.sql 是了解持久化结构的入口；Compose 则最适合先看清服务边界。"
+      "进站：从不同渠道汇入同一会话流程",
+      [
+        "cmd/init.go 启动不同收件箱入口，internal/inbox/inbox.go 描述接口与存取边界。接口可以理解为一个插座：邮件或聊天各有自己的接入方式，插上不同适配器后，业务层处理的仍是联系人、会话和消息，而不是把所有渠道协议写进一处。",
+        "internal/conversation/message.go 的接收工作器把入口消息交给 ProcessIncomingMessage。主线会用数据库事务写入消息和附件关联：事务类似账本一次盖章，成功的这批操作一起提交。提交后再做消息摘要更新、广播和部分业务通知；特殊消息有例外，不能把这条主线说成所有渠道都有同样的副作用。"
+      ]
     ],
     [
-      "上手验证：先试恢复，再接真实对话",
-      "用虚构工单和单独的演示账号验证分单、权限、附件和搜索；然后做一次隔离环境恢复，确认数据库、上传文件和配置的备份流程都走得通。WhatsApp 用 Meta Cloud API，不能把自托管理解成所有渠道信息都只在本机。项目列出 AGPL-3.0；集成或修改后对外提供服务前，核对项目许可原文。本文未部署或测量处理容量。"
+      "数据库里的这封邮件究竟是什么",
+      [
+        "收件箱是配置好的渠道入口，会话是一次需要跟进的问题，消息是会话中的某次来信或回复。截图字节可在本地附件目录或 S3 类型后端，数据库还留有关联和元数据。如果只把谈话文字导出来，你不一定能恢复原来的截图。",
+        "schema.sql 里能找到用于列表上的最后消息和交互时间。邮件 HTML 可提取成可检索文本，并建基于 pg_trgm 的 GIN 索引，帮助找一段字符串。internal/search/search.go 还接受 ReadScope（阅读范围）：即使文字命中，属于无权查看的会话也不应当成为当前账号的可访问结果。实际权限分工要用不同角色验收。"
+      ]
+    ],
+    [
+      "出站：点了发送，为何客户可能没收到",
+      [
+        "客服写内部备注和公开回复时走不同分支。公开回复可从 QueueReply 追到初始 pending 记录；后台取待发送记录，再交给对应收件箱的渠道投递。界面点击、本站入库、外部渠道接受、客户看到，是四个不同时间点。",
+        "本站的数据库事务不能控制远端邮箱。如果超时后不知道对方是否接受，单凭仓库这条代码线也不能承诺端到端恰好发送一次。要分别观察待发积压、渠道授权过期、失败状态与重复事件；断线后刷新界面，仍以持久化记录和对应渠道证据为准。"
+      ]
+    ],
+    [
+      "自动化、SLA 和 Webhook 各管哪件事",
+      [
+        "自动化是条件加动作。evaluator.go 将条件按 AND 或 OR 组合，按配置决定第一条命中就停还是继续。本例可把标题含「扣款」分给账务组，再造一封同时触发另一条规则的邮件，核对结果符合预期。不要只测单条规则。",
+        "SLA 是响应或解决时间目标，不是定时器到点自动把账务问题处理好。可以对比 17:55 来信、18:00 下班时启用或不启用营业时间的截止点。Webhook 是把某类业务事件通知外部系统的接口；接入外部 AI 或 WhatsApp 前，按实际配置核对什么数据会离开本站。"
+      ]
+    ],
+    [
+      "从目录跳到源码：沿一条纵线读完，再看旁支",
+      [
+        "先读部署配置和 Makefile，知道有哪些东西要运行；再看 Go 启动和 HTTP 路由。随后挑一个真实动作，例如发送公开回复，追路由、业务方法和 schema，而不是按文件夹字母排序读。",
+        "最后再翻分单规则、时限、媒体存储和 CI。这样能把变更放回它影响的地方：加一个字段可能涉及界面、接口和持久化，而新增渠道会额外遇到凭证、出站回执和消息重试。"
+      ]
+    ],
+    [
+      "上线前做什么：先演练恢复，再接真实客户",
+      [
+        "常见部署是应用、PostgreSQL 和 Redis，另挂配置和上传目录。安装文档里的 app.encryption_key 用于保护存入系统的凭证。备份计划应覆盖数据库、附件后端、配置与受保护的解密材料，定期在隔离环境恢复一次，再抽查旧对话和截图。",
+        "上游 Go CI 测试使用 PostgreSQL，前端 CI 则含前端测试与 Cypress。你的最小验收是虚构来信能收到、角色之间不可越权、备注不外发、真实回复有可解释状态、从备份恢复仍能打开旧附件。仓库标注 AGPL-3.0；改动后通过网络提供服务前，查许可原文是否要求提供对应源码。"
+      ]
     ]
   ],
   "sources": [
     [
-      "上游 README 与许可证",
-      "https://github.com/abhinavxd/libredesk"
+      "固定快照 README",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/README.md"
     ],
     [
-      "Compose 三服务配置",
-      "https://github.com/abhinavxd/libredesk/blob/main/docker-compose.yml"
+      "Makefile",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/Makefile"
     ],
     [
-      "数据库结构 · schema.sql",
-      "https://github.com/abhinavxd/libredesk/blob/main/schema.sql"
+      "cmd/main.go",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/cmd/main.go"
+    ],
+    [
+      "cmd/messages.go",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/cmd/messages.go"
+    ],
+    [
+      "internal/conversation/message.go",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/conversation/message.go"
+    ],
+    [
+      "internal/search/search.go",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/search/search.go"
+    ],
+    [
+      "internal/media/media.go",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/media/media.go"
+    ],
+    [
+      "schema.sql",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/schema.sql"
+    ],
+    [
+      "docker-compose.yml",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/docker-compose.yml"
+    ],
+    [
+      "后端 CI",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/.github/workflows/go.yml"
+    ],
+    [
+      "前端 CI",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/.github/workflows/frontend-ci.yml"
+    ],
+    [
+      "AGPL 许可",
+      "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/LICENSE"
+    ],
+    [
+      "安装手册",
+      "https://support.libredesk.io/en/articles/installation"
+    ],
+    [
+      "Chatwoot 官方部署",
+      "https://www.chatwoot.com/deploy"
+    ],
+    [
+      "Zammad 官方依赖",
+      "https://docs.zammad.org/en/latest/prerequisites/software.html"
     ]
   ],
   "date": "2026-12-14",
   "observed": "2026-12-14 09:47（北京时间）",
-  "trending": "https://github.com/trending?since=daily"
+  "trending": "https://github.com/trending?since=daily",
+  "format": "deep",
+  "takeaway": "客服点了发送为什么不等于客户已收到，以及部署、权限、备份分别该测什么。",
+  "verdict": [
+    [
+      "它做什么",
+      "自托管客服台，把邮件、网站聊天和 WhatsApp 在一个共享收件箱中处理，支持分配、规则和响应时限。"
+    ],
+    [
+      "解决什么问题",
+      "团队共用客服邮箱时，容易漏回、重复回复，或不知道谁在跟进。它把每段对话变成能追踪的团队任务。"
+    ],
+    [
+      "实用价值",
+      "愿意自己维护 PostgreSQL、附件、凭证和渠道，且需要自己掌控客服数据流向的团队值得试。只要一个免维护的客服邮箱，不建议为「单二进制」而自托管。"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "同是客服台，按验收重点选",
+    "headers": [
+      "选择",
+      "部署和功能侧重点",
+      "先验证什么"
+    ],
+    "rows": [
+      [
+        "LibreDesk",
+        "Go 单应用产物，常见部署含 PostgreSQL 和 Redis",
+        "实际渠道、附件恢复、分单和权限范围"
+      ],
+      [
+        [
+          "Chatwoot",
+          "https://www.chatwoot.com/deploy"
+        ],
+        "可自托管的全渠道客服台，官方部署指南列 Ruby、PostgreSQL、Redis、Node 等栈",
+        "若已有 Chatwoot 渠道或集成诉求，先核对当前版本与社区版、企业版功能边界"
+      ],
+      [
+        [
+          "Zammad",
+          "https://docs.zammad.org/en/latest/prerequisites/software.html"
+        ],
+        "工单系统；Elasticsearch 可选但官方强烈推荐，支持更强的搜索与查邮件附件内容",
+        "若存量工单检索重，实际测附件索引、迁移及额外运维成本"
+      ]
+    ],
+    "note": "同类产品比较，依据各自官方文档；没有做吞吐、工单恢复时间或商业套餐的横向实测。"
+  },
+  "figures": [
+    {
+      "after": 2,
+      "kind": "table",
+      "caption": "部署图：单应用产物不等于无外部依赖",
+      "headers": [
+        "位置",
+        "组件",
+        "处理哪段工作"
+      ],
+      "rows": [
+        [
+          "浏览器",
+          "客服面板、访客组件",
+          "收集输入、展示共享会话"
+        ],
+        [
+          "应用进程",
+          "Go HTTP、实时同步、业务和后台任务",
+          "鉴权、落库、推进处理与发送"
+        ],
+        [
+          "持久化和依赖",
+          "PostgreSQL、Redis、附件后端",
+          "数据和附图；Redis 用于部分运行能力，不推断所有队列均在 Redis"
+        ],
+        [
+          "外部渠道",
+          "邮件系统、Meta Cloud API",
+          "接收或投递；外部故障和本地故障分开看"
+        ]
+      ]
+    },
+    {
+      "after": 5,
+      "kind": "flow",
+      "caption": "公开回复过三道边界",
+      "rows": [
+        [
+          "客服点击发送",
+          "浏览器发请求；内部备注另走私有消息流程"
+        ],
+        [
+          "写入待发送记录",
+          "业务层先记 pending，本地有凭据"
+        ],
+        [
+          "后台尝试投递",
+          "依相应渠道处理，外部接受不等于客户已读"
+        ]
+      ]
+    },
+    {
+      "after": 7,
+      "kind": "table",
+      "caption": "读懂客服系统的主要源码入口",
+      "headers": [
+        "入口",
+        "要回答的问题"
+      ],
+      "rows": [
+        [
+          [
+            "Makefile",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/Makefile"
+          ],
+          "两套 Vue 资产如何并入应用产物"
+        ],
+        [
+          [
+            "cmd/main.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/cmd/main.go"
+          ],
+          "如何组装依赖和后台任务"
+        ],
+        [
+          [
+            "cmd/handlers.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/cmd/handlers.go"
+          ],
+          "哪些动作有路由与权限检查"
+        ],
+        [
+          [
+            "cmd/init.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/cmd/init.go"
+          ],
+          "渠道适配器在哪里初始化"
+        ],
+        [
+          [
+            "internal/conversation/message.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/conversation/message.go"
+          ],
+          "什么时候落库、同步、投递"
+        ],
+        [
+          [
+            "schema.sql",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/schema.sql"
+          ],
+          "实体、索引与迁移的基础设计"
+        ],
+        [
+          [
+            "internal/automation/evaluator.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/automation/evaluator.go"
+          ],
+          "规则如何计算和命中"
+        ],
+        [
+          [
+            "internal/sla/calculator.go",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/internal/sla/calculator.go"
+          ],
+          "时限何时计算"
+        ],
+        [
+          [
+            "docker-compose.yml",
+            "https://github.com/abhinavxd/libredesk/blob/554b77bd6125e83a8262c7ad49a5ab506b0b7b3a/docker-compose.yml"
+          ],
+          "应用依赖和数据位置"
+        ]
+      ]
+    }
+  ]
 }
