@@ -136,7 +136,13 @@ def article(p):
 
 def card(p):
     tags = "".join(f"<span class='tag'>{E(t)}</span>" for t in p["tags"])
-    search = " ".join([p["repo"],p["title"],p["date"],p["summary"],*p["tags"],*(x for h,t in p["sections"] for x in [h,*para_list(t)])])
+    verdict = [term for pair in p.get("verdict", []) for term in pair]
+    comparison = p.get("comparison", {})
+    cells = [str(value[0] if isinstance(value, list) else value)
+             for row in comparison.get("rows", []) for value in row]
+    search = " ".join([p["repo"],p["title"],p["date"],p["summary"],*p["tags"],
+                       p.get("takeaway",""),*verdict,comparison.get("caption",""),*comparison.get("headers",[]),*cells,
+                       *(x for h,t in p["sections"] for x in [h,*para_list(t)])])
     return f"""<article class="card" data-search="{E(search)}" data-tags="{E(json.dumps(p['tags'],ensure_ascii=False))}">
 <div class="card-meta"><time datetime="{E(p['date'])}">{E(p['date'])}</time><span>+{p['starsToday']:,} 热度快照</span></div>
 <p class="repo">{E(p['repo'])}</p><h3><a href="posts/{E(p['slug'])}.html">{E(p['title'])}</a></h3><p>{E(p['summary'])}</p><div class="tags">{tags}</div></article>"""
