@@ -1,0 +1,61 @@
+{
+  "slug": "libredesk",
+  "repo": "abhinavxd/libredesk",
+  "title": "LibreDesk：一个二进制，为什么部署还要三个服务？",
+  "summary": "顺着一封客户邮件，看统一收件箱、业务规则、数据库与部署边界。",
+  "tags": [
+    "自托管",
+    "Go",
+    "Vue"
+  ],
+  "starsToday": 134,
+  "diagram": [
+    [
+      "客户发来消息",
+      "邮件 · 网页聊天 · WhatsApp"
+    ],
+    [
+      "进入共享收件箱",
+      "客服团队 · 标签 · 分配规则"
+    ],
+    [
+      "持续处理",
+      "跟进状态 · SLA · 回复"
+    ]
+  ],
+  "sections": [
+    [
+      "先看场景",
+      "三个人共用一个客服邮箱，最容易遇到两种问题：两个人回复同一条消息，或者每个人都以为别人已经回复。LibreDesk 把不同渠道的对话收在共享界面，给每个对话加上负责人、标签和状态，让交接有据可查。"
+    ],
+    [
+      "从一条消息理解工作流",
+      "以邮件为例：消息进入收件箱后，可以按用户配置的规则分给团队，客服用已有回复模板处理，需要别人接手时再修改负责人。服务级别协议（SLA）则是一个团队承诺的响应时间目标，不是自动把问题解决的功能。邮件、网页聊天和 WhatsApp 可以出现在统一界面，但渠道接入方式仍各不相同。"
+    ],
+    [
+      "进部署文件：单二进制不是单依赖",
+      "上游 README 把它描述为 Go 后端与 Vue 前端，应用以单个二进制分发。但 docker-compose.yml 里实际列了 app、PostgreSQL 和 Redis 三个服务，并通过本地目录挂载上传文件和配置。工程上，「一个应用发布产物」和「整套生产环境只需要一个进程」是两回事。schema.sql 是了解持久化结构的入口；Compose 则最适合先看清服务边界。"
+    ],
+    [
+      "上手验证：先试恢复，再接真实对话",
+      "用虚构工单和单独的演示账号验证分单、权限、附件和搜索；然后做一次隔离环境恢复，确认数据库、上传文件和配置的备份流程都走得通。WhatsApp 用 Meta Cloud API，不能把自托管理解成所有渠道信息都只在本机。项目列出 AGPL-3.0；集成或修改后对外提供服务前，核对项目许可原文。本文未部署或测量处理容量。"
+    ]
+  ],
+  "sources": [
+    [
+      "上游 README 与许可证",
+      "https://github.com/abhinavxd/libredesk"
+    ],
+    [
+      "Compose 三服务配置",
+      "https://github.com/abhinavxd/libredesk/blob/main/docker-compose.yml"
+    ],
+    [
+      "数据库结构 · schema.sql",
+      "https://github.com/abhinavxd/libredesk/blob/main/schema.sql"
+    ]
+  ],
+  "date": "2026-12-14",
+  "observed": "2026-12-14 09:47（北京时间）",
+  "trending": "https://github.com/trending?since=daily"
+}

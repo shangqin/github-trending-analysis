@@ -1,0 +1,65 @@
+{
+  "slug": "llmfit",
+  "repo": "AlexsJones/llmfit",
+  "title": "llmfit：你的显卡到底能跑多大的模型？",
+  "summary": "从 7B 模型的显存算术讲起，拆解硬件探测、量化、KV 缓存和推荐评分。",
+  "tags": [
+    "本地 AI",
+    "Rust",
+    "GPU"
+  ],
+  "starsToday": 202,
+  "diagram": [
+    [
+      "探测硬件",
+      "CPU · RAM · GPU · 可用显存"
+    ],
+    [
+      "估算运行",
+      "权重 · KV 缓存 · 运行模式"
+    ],
+    [
+      "输出推荐",
+      "按用途排序 · 再用实测校准"
+    ]
+  ],
+  "sections": [
+    [
+      "先看场景",
+      "同样叫 7B 的模型，一个版本在电脑上流畅，另一个可能根本加载不起来。llmfit 先读取机器配置，再把模型、量化版本和运行时组合排成一张候选清单。它不是另一个推理引擎；真正生成文本的是 llama.cpp、Ollama、MLX 或对应的后端。"
+    ],
+    [
+      "用一道显存算术题理解量化",
+      "假设模型正好有 70 亿参数，FP16 每个参数 2 字节，仅权重约 14 GB；理想的 4 位表示只需约 3.5 GB。这里的 GB 按十进制，4 位数字不含分组尺度等额外开销，也不是某个具体模型文件的大小。推理还需要运行时缓冲和 KV 缓存：后者保存之前 token 的注意力键值，避免每生成一个 token 都重新算整段文本。上下文越长，缓存通常越大。所以「权重装得下」不等于「实际工作负载跑得稳」。"
+    ],
+    [
+      "进源码：硬件探测与排序分离",
+      "先读 hardware.rs：SystemSpecs 区分总显存、当前可用显存和统一内存；拿不到可靠的实时值时不会假装都有。再读 fit.rs：CalcConfig 里既有上下文上限和带宽效率系数，也有按用途设置的权重。代码给通用用途的质量、速度、适配、上下文四项默认权重分别是 45%、30%、15%、10%，编程用途各项权重不同。这个排名表达的是工具的取舍，不是模型在你的业务数据上的准确率。"
+    ],
+    [
+      "上手验证：先做筛选，再测真实负载",
+      "安装前从上游 Releases 确认适用版本。先在同一台机器选两个能跑的量化版本，记录后端、可用显存和上下文设置，再用相同提示分别测首字延迟与后续 tok/s。短提示得分好，不代表长文档或多并发也好。多卡还要看推理后端的切分方式与互联；两张卡的铭牌显存加在一起，不是一块同等大小的显存。本文未运行硬件基准。"
+    ]
+  ],
+  "sources": [
+    [
+      "上游 README 与安装入口",
+      "https://github.com/AlexsJones/llmfit"
+    ],
+    [
+      "硬件探测 · hardware.rs",
+      "https://github.com/AlexsJones/llmfit/blob/main/llmfit-core/src/hardware.rs"
+    ],
+    [
+      "评分与估算 · fit.rs",
+      "https://github.com/AlexsJones/llmfit/blob/main/llmfit-core/src/fit.rs"
+    ],
+    [
+      "官方项目基准测试指南",
+      "https://github.com/AlexsJones/llmfit/blob/main/docs/benchmarking.md"
+    ]
+  ],
+  "date": "2026-12-14",
+  "observed": "2026-12-14 09:47（北京时间）",
+  "trending": "https://github.com/trending?since=daily"
+}
