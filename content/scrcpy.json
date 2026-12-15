@@ -1,0 +1,266 @@
+{
+  "slug": "scrcpy",
+  "repo": "Genymobile/scrcpy",
+  "title": "scrcpy：电脑上的一次点击，怎么回到 Android 真机？",
+  "summary": "用一个计数按钮拆开 Android 真机镜像：USB 调试授权、视频编码、鼠标回传，以及什么时候该用模拟器。",
+  "tags": [
+    "Android",
+    "开发工具",
+    "音视频"
+  ],
+  "starsToday": 174,
+  "date": "2026-12-15",
+  "observed": "2026-12-15 08:58（北京时间）",
+  "trending": "https://github.com/trending",
+  "format": "deep",
+  "takeaway": "读完能分清画面和控制两条链，知道用什么测试定位镜像卡顿或点击失灵。",
+  "verdict": [
+    [
+      "它做什么",
+      "把 Android 真机的画面投到电脑上，并允许你用鼠标键盘操作。应用仍然运行在手机里。"
+    ],
+    [
+      "解决什么问题",
+      "演示手机、录制真机故障或一边写代码一边操作设备，不用在电脑和手机之间反复切换。"
+    ],
+    [
+      "实用价值",
+      "经常用真机复现、演示或录屏，值得试；想模拟不同 Android 版本或验证实际手指输入，单靠它不够。"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "同一项 Android 测试，三种不同选择",
+    "headers": [
+      "选择",
+      "能做什么",
+      "什么时候优先选"
+    ],
+    "rows": [
+      [
+        "scrcpy",
+        "独立桌面窗口里镜像、控制真机",
+        "不想打开 IDE，只想看、操作或录真机"
+      ],
+      [
+        [
+          "Android Studio 设备镜像",
+          "https://developer.android.com/studio/run/device#device-mirroring"
+        ],
+        "在 IDE 里看并操作已连接真机",
+        "已经用 Android Studio 开发，想在同一个界面操作"
+      ],
+      [
+        [
+          "Android Emulator",
+          "https://developer.android.com/studio/run/emulator"
+        ],
+        "运行虚拟 Android 设备，不是镜像真机",
+        "要切换设备配置或系统版本；真机特有行为仍需真机复核"
+      ]
+    ]
+  },
+  "diagram": [
+    [
+      "先连真机",
+      "授权 ADB，启动手机端程序"
+    ],
+    [
+      "看回传画面",
+      "手机压缩视频，电脑解码显示"
+    ],
+    [
+      "操作与反馈",
+      "电脑送出点击，真机响应，下一帧更新"
+    ]
+  ],
+  "sections": [
+    [
+      "先分清：你要展示真机，还是模拟一台新手机？",
+      [
+        "假设你正在测试一款竖屏 Web 游戏。电脑的开发者工具里看着很顺，真机却偶尔点了没反应。你想在电脑上放大画面、录下复现过程，同时让游戏继续跑在那台 Android 手机上。这正是 scrcpy 的用处。电脑显示的是同一台手机的画面，不是把游戏迁移到电脑，也不会变出另一台手机。",
+        "如果只想检查不同屏幕尺寸，模拟器更适合做第一轮覆盖；如果怀疑问题来自真机的浏览器、触屏或图形性能，就要用真机。尤其是触控故障：电脑鼠标点击经过镜像工具，和手指真正接触屏幕并非同一个输入路径。正确做法是用 scrcpy 观察或录制，再用手指在设备上复现。"
+      ]
+    ],
+    [
+      "从一个可验证的小实验开始",
+      [
+        "输入是一台自己的 Android 手机、一根支持数据传输的 USB 线，以及一台受信电脑。先打开无敏感内容的测试页，例如一个按钮每点一次就把数字加一。按官方安装说明装好桌面客户端，在手机上开启 USB 调试并确认连接的是自己的电脑。运行 scrcpy 后，先用手指把 0 点到 1，再在电脑窗口里把 1 点到 2。预期输出是两个屏幕都依次显示 0、1、2；数字变化应来自真机上的同一个页面。",
+        "如果只是开会投屏或观察测试，优先用 scrcpy --no-control：画面仍可镜像，电脑不能在该会话控制手机。若要隔离音频问题，可以另加 --no-audio。这里是根据上游文档设计的验证流程，本站没有运行项目或做真机实测。"
+      ]
+    ],
+    [
+      "为什么没装 App，也能在电脑上看到手机画面？",
+      [
+        "桌面客户端通过 ADB（Android 调试桥）与已授权手机通信。启动时，它会把一段配套程序传到手机上，以 Android 的 shell 调试身份运行。它不是需要点图标启动的常驻手机 App，也不是云服务器。所谓不需要 root，不等于不需要权限：常规镜像依赖你明确授权的调试能力。",
+        "通信按用途分成视频、可选音频和控制通道。视频从手机流向电脑，控制通道能把输入送回去，也可承载手机发回的消息，例如剪贴板相关消息。日常可以把 ADB 看成架线的人，把这些通道看成建好的线路，把 scrcpy 手机端和桌面端看成各在线路一头干活的人。"
+      ]
+    ],
+    [
+      "画面链路：手机先压缩，电脑再解码",
+      [
+        "如果把每一帧当成原始图片直接传，拿 1080×1920、每像素 4 字节、60 帧每秒做粗算，光像素就是约 498 MB/s。这个数只是假设连续发送全分辨率原始帧的数据量，不是实际带宽。scrcpy 的关键是让手机用 Android 的 MediaCodec 把画面编码成压缩视频，再传到电脑。桌面端拆出视频包，解码成帧后才画进窗口。",
+        "这也解释了为什么手机没卡、镜像仍可能卡：编码、传输和桌面显示都额外花时间。碰到卡顿，我会先在同一台设备上只改一个变量，例如加 --max-size=1024 限制最长边，重复同一段滚动，再比较清晰度和流畅度。分辨率下降并不保证每台手机都有相同收益。需要测手指到画面的延迟时，至少用外部相机同时拍手机和电脑，说明帧率与误差；不要拿官方宣传数字当成自己的测量。"
+      ]
+    ],
+    [
+      "鼠标点击怎样回到手机？",
+      [
+        "在普通控制模式下，桌面端取得点击位置，按镜像窗口中的实际画面区域换算坐标。按钮在手机画面左侧三分之一处，窗口拉大之后，映射的是画面中的相对位置，不是电脑屏幕的绝对像素。桌面端把动作传到手机端，手机端交给相应输入处理路径；手机应用更新后，又走一遍视频链路。",
+        "这个闭环也能用来排查问题。如果电脑始终能看到画面、手指能点到按钮，但鼠标不行，优先查是否开了只读模式或设备厂商额外限制调试输入，不必先折腾画质。官方另有 OTG 模式，模拟直接连到手机的键盘和鼠标，可以不启用 USB 调试，但不提供屏幕镜像。不要把它当成免授权投屏。"
+      ]
+    ],
+    [
+      "读源码不用从第一行开始",
+      [
+        "桌面端主要是 C，手机端主要是 Java。先看官方开发说明确定视频和控制的边界，再顺着下面的源码地图走。先沿视频链从 Android 捕获走到电脑画面；理解之后，再沿输入链反向读。同一张窗口里看起来是一个功能，在仓库里实际是两条不同的链。",
+        "想看录屏时也不用从桌面窗口猜：开发说明画出了显示和录制的分支。电脑窗口需要先把压缩包解成图像；录制路径可把手机编码的视频、音频包封装进 MP4 或 MKV，而不必重拍电脑窗口。这是源码结构上的区别，不表示每个文件都一定包含所有轨道，实际取决于参数和手机支持。"
+      ]
+    ],
+    [
+      "怎么判断是链路哪一段出问题？",
+      [
+        "第一次用建议拿自有设备走 USB，把测试页面固定好。先验证画面更新，再验证鼠标控制，最后才单独打开声音或改无线连接。若完全没有设备，先核对线能否传数据、手机是否弹出调试授权；若画面有而不流畅，固定其他参数，只降低分辨率再比；若只有声音不通，先看官方音频版本要求，不要把它误诊为整个镜像失败。",
+        "录屏要验证的是文件里确实出现 0→1→2，而不只是文件存在。遇到旋转也可以加一个对照：保持手机竖屏完成一次，再让测试页旋转后重做。官方开发说明指出转屏时会重启视频编码会话，所以应观察短暂重连画面以及点击位置是否仍匹配，不要默认所有厂商设备表现一致。"
+      ]
+    ],
+    [
+      "最终怎么选：专用镜像、IDE 镜像，还是模拟器？",
+      [
+        "我会把 scrcpy 给需要反复演示 Android 真机、录制复现视频、且已经有受信测试电脑的人。已经在 Android Studio 写 App、只想边调试边点真机，先尝试 IDE 自带镜像，不用为了同一个窗口再装一个工具。要系统覆盖不同 API 版本和虚拟设备配置，用模拟器批量跑，再用真机复核涉及触屏、性能或硬件的现象。",
+        "项目采用 Apache 2.0 许可证；官方 README 标注基本镜像要求 Android 5.0 起，音频转发另有 Android 版本要求（起点 Android 11，细节见音频文档）。它不支持 iPhone 镜像，也不适合拿来管理陌生人的设备或把调试端口暴露给公网。录屏前关闭通知或使用干净测试账号，调试结束关闭不再需要的调试权限。最值得用在录制重现步骤和看真机画面，最不该做的是把鼠标镜像结果当作真机触控的充分证据。"
+      ]
+    ]
+  ],
+  "figures": [
+    {
+      "after": 4,
+      "kind": "flow",
+      "caption": "展开画面链：从手机屏幕到电脑窗口",
+      "rows": [
+        [
+          "Android 显示",
+          "捕获当前屏幕画面"
+        ],
+        [
+          "MediaCodec",
+          "在手机端把画面编码成视频包"
+        ],
+        [
+          "视频通道",
+          "把压缩后的包送到桌面端"
+        ],
+        [
+          "桌面解码与绘制",
+          "拆包、解码并显示到窗口"
+        ]
+      ],
+      "note": "视频在这条线上从左到右。点击经过独立控制通道返回，不夹在视频里面。"
+    },
+    {
+      "after": 6,
+      "kind": "table",
+      "caption": "八个入口：按链路读，不按目录顺序读",
+      "headers": [
+        "源码入口",
+        "负责哪一步"
+      ],
+      "rows": [
+        [
+          [
+            "server.c",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/app/src/server.c"
+          ],
+          "桌面端建立连接、传送并启动手机端"
+        ],
+        [
+          [
+            "Server.java",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/server/src/main/java/com/genymobile/scrcpy/Server.java"
+          ],
+          "手机端总入口，组织采集和控制"
+        ],
+        [
+          [
+            "ScreenCapture.java",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java"
+          ],
+          "把 Android 屏幕与视频采集目标接起来"
+        ],
+        [
+          [
+            "SurfaceEncoder.java",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java"
+          ],
+          "用 MediaCodec 编码并输出视频包"
+        ],
+        [
+          [
+            "demuxer.c",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/app/src/demuxer.c"
+          ],
+          "桌面端读流并切分出视频包"
+        ],
+        [
+          [
+            "decoder.c",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/app/src/decoder.c"
+          ],
+          "把压缩包解成帧，再交给窗口路径"
+        ],
+        [
+          [
+            "input_manager.c",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/app/src/input_manager.c"
+          ],
+          "处理桌面输入，区分应用快捷键与设备动作"
+        ],
+        [
+          [
+            "Controller.java",
+            "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java"
+          ],
+          "接收控制消息并处理 Android 侧输入"
+        ]
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "固定源码快照：README",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/README.md"
+    ],
+    [
+      "官方协议与开发说明",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/doc/develop.md"
+    ],
+    [
+      "官方安装说明",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/README.md#get-the-app"
+    ],
+    [
+      "视频参数",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/doc/video.md"
+    ],
+    [
+      "音频功能",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/doc/audio.md"
+    ],
+    [
+      "OTG 模式",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/doc/otg.md"
+    ],
+    [
+      "许可证",
+      "https://github.com/Genymobile/scrcpy/blob/3d624f8bab1295f3e8afc104296024128f62189a/LICENSE"
+    ],
+    [
+      "Android 官方 ADB 文档",
+      "https://developer.android.com/tools/adb"
+    ],
+    [
+      "Android MediaCodec API",
+      "https://developer.android.com/reference/android/media/MediaCodec"
+    ]
+  ]
+}
