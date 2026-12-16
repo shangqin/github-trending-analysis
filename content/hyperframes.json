@@ -1,0 +1,304 @@
+{
+  "slug": "hyperframes",
+  "repo": "heygen-com/hyperframes",
+  "title": "HyperFrames：写一张网页，为什么能导出一条视频？",
+  "summary": "从一条 10 秒竖屏短片出发，拆解 HTML 时间线、浏览器逐帧取景、音频合成，以及什么时候选 Remotion 或 FFmpeg。",
+  "tags": [
+    "音视频",
+    "开发工具",
+    "TypeScript"
+  ],
+  "date": "2026-12-16",
+  "observed": "2026-12-16 08:53（北京时间）",
+  "starsToday": 3193,
+  "trending": "https://github.com/trending",
+  "format": "deep",
+  "takeaway": "理解为什么网页能预览不代表能逐帧导出，以及如何为一批模板视频验证时序与可重复性。",
+  "verdict": [
+    [
+      "它做什么",
+      "用 HTML、CSS 和可定位到指定时刻的动画描述视频，把素材、标题和音乐合成 MP4。"
+    ],
+    [
+      "解决什么问题",
+      "当几十条竖屏片只差标题、截图或底片时，不必在剪辑软件里从头操作几十遍。"
+    ],
+    [
+      "实用价值",
+      "已有网页资产、需要可重复生成同一版式，值得做小样。只剪一次实拍，或只裁切转码，不必先搭 HTML 工程。"
+    ]
+  ],
+  "diagram": [
+    [
+      "写时间线",
+      "把素材、画幅、出现时间写入 HTML"
+    ],
+    [
+      "按秒取画面",
+      "浏览器跳到每一帧对应的时刻"
+    ],
+    [
+      "交付视频",
+      "编码画面并与音轨合成视频"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "三种工具不是三个同义词",
+    "headers": [
+      "方案",
+      "擅长处理",
+      "优先选择的条件"
+    ],
+    "rows": [
+      [
+        "HyperFrames",
+        "用 DOM、CSS、时间线组织可编辑视频画面",
+        "手里已有 HTML 素材，或想用网页设计和动画生成多条短片"
+      ],
+      [
+        [
+          "Remotion",
+          "https://www.remotion.dev/docs/use-current-frame"
+        ],
+        "用 React 组件按帧生成画面",
+        "团队已经复用 React 组件，想直接把画面设计成帧编号的函数；商用先看许可"
+      ],
+      [
+        [
+          "FFmpeg",
+          "https://ffmpeg.org/ffmpeg-filters.html"
+        ],
+        "编解码和滤镜；也能叠字、拼接、裁切、混音",
+        "已有视频，只需批量转码、裁切、缩放或固定字幕；不必让浏览器参与"
+      ]
+    ]
+  },
+  "sections": [
+    [
+      "先判断：你需要一条片，还是一份可重复使用的模板？",
+      [
+        "假设你每周都要发布一组竖屏演示。十条片子只换产品截图、标题和一段实拍，每条都要保留相同的字体、字幕位置和片尾。手工拖时间线能做完第一条，但第二十条改字号时还得逐一检查。把版式和时间写成一份模板，修改就可以集中在一处。",
+        "HyperFrames 的切入点是把视频画面当网页排版，把何时出现当时间表。模型或代码助手可以帮助写模板，但项目最核心的东西是渲染器：把已有素材和设计变成视频文件。它不会凭一个标题自动拍出真实素材，也不负责保证你拥有图片、配乐或字体的使用权。"
+      ]
+    ],
+    [
+      "贯穿例子：一条 10 秒的竖屏游戏预告",
+      [
+        "输入是自己录制的竖屏片段、两句标题和一段有许可的音乐。画布设为 1080×1920，目标 30 帧/秒、10 秒。安排底片在 0–10 秒播放，标题在 1–4 秒出现，片尾在 8–10 秒出现，背景乐贯穿全片。预期输出是可独立分享的 MP4，不需要观众再打开浏览器。",
+        "HTML 负责把标题放在画面哪儿；data-start、data-duration 和轨道属性负责它何时开始、持续多久以及归在哪条轨道。示例按零起始帧计数：时间 = 帧编号 ÷ 30，所以第 30 帧是 1 秒，第 240 帧是 8 秒，第 299 帧约为 9.967 秒。10 秒是整段的结束边界，不是另加一帧。这里的数字是设计规格与手算预期，不是已导出文件的测量。"
+      ]
+    ],
+    [
+      "整条流水线：编辑、抓帧、编码各有分工",
+      [
+        "编辑或预览让你在浏览器看排版并拖动时间线。正式渲染由 producer 组织：准备作品和素材，确定渲染计划，然后由 engine 驱动浏览器定位时刻、抓取画面。抓出的图像经过编码才成为视频流；音频则有自己的处理路径，最后与视频合在一个容器中。",
+        "可以想成翻页动画：网页是一张随时间变化的舞台，渲染器依次指定第几页，截取该页画面。拍完全部页面并配上音轨，得到的 MP4 已经不包含可交互网页。点击按钮、输入表单、由用户决定下一幕，这些交互不会跟着封进视频。要保留互动，就发布网页或互动演示，而不是 MP4。"
+      ]
+    ],
+    [
+      "机制一：为什么普通网页动得起来，还可能导不出来？",
+      [
+        "浏览器实时播放时，动画可按已经过去的真实时间更新；导出却需要问它：请直接画出 8 秒这一刻，哪怕上一帧是在另一个浏览器进程里渲染的。能直接跳到指定画面的动画叫可定位动画。上游示例将 GSAP 时间线设为暂停后注册，再由渲染流程推进；源码的 frameCapture 会请求页面 seek 到目标时刻。",
+        "假设标题从 1.0 秒开始用 0.6 秒淡入，正常逻辑下 0.9 秒不应看到它，1.3 秒应处于动画中间，1.7 秒应达到目标状态。若直接跳到 1.3 秒和从 0 播到 1.3 秒的画面不同，先查状态是否依赖上一帧、真实时间、随机数或未到齐的资源，而不是先调编码器。能预览只是第一关；能任意取时刻才适合自动出片。"
+      ]
+    ],
+    [
+      "机制二：视频素材和配乐不是靠截屏一起抓",
+      [
+        "截图只记录像素，不包含扬声器发出的声音。即使网页预览里听得到音乐，也要确认渲染管线认得所用音源、入点和音量。仓库分别处理帧捕获和音频混合；各自经过处理后再组装。实际渲染有不同捕获和编码分支，不能把所有作业都理解成每张 PNG 先写磁盘再调用一次命令。",
+        "调试时把画面和声音分开。标题跳动、缺字体或素材不对，先从目标帧截图或预览查；画面正常但音乐早结束，先核对素材本身长度以及片段安排。给测试片安排一个肉眼可见的闪点和一个同刻的短音，导出后分别定位两条轨，才能发现简单预览看不出的同步问题。"
+      ]
+    ],
+    [
+      "源码阅读顺序：从命令入口跟到一帧画面",
+      [
+        "第一次读仓库，用 CLI 的 render 命令做起点，再跟 producer 的总流程和编译阶段。理解作品如何进入渲染服务后，读 engine 里的帧捕获与混音；遇到页面为何读不到某段内容，再回到 core 的作品合同，也就是作者写的 HTML 要满足哪些要求。",
+        "浏览器编辑器与网页嵌入播放器是两条面向作者和观众的产品入口，不等于渲染器本身。只做简单导出，不需要先看编辑器代码；想把一段预览嵌进网站时，再读 player。想替换整套生产系统，则还要单独审查分布式渲染、资源隔离和成本，不能从本地示例外推。"
+      ]
+    ],
+    [
+      "从最小项目开始：验收的不只是有没有 MP4",
+      [
+        "官方快照的本地前置条件为 Node.js 22.19+ 和 FFmpeg，CLI 提供初始化、预览、检查和渲染。先用可信来源安装并固定工具版本，只用本地、非敏感素材做一条 10 秒片。剪辑画面确定后，再考虑换模板、补配乐或扩大批量。这个解读仅核对文档与源码，没有运行候选代码，也没有做渲染性能实测。",
+        "验收分三层：第一，检查入口文件、素材路径和时间属性；第二，取标题出现前、淡入中、片尾开始三处帧，用视觉检查；第三，核验 MP4 的画幅、帧率、时长和音轨，并在手机上看一遍。要反复交付，固定浏览器、字体、素材和工具版本，保存几张基准帧并设定容差。上游生产者目录也维护视频回归基准。不要把文件字节必须完全相同当成唯一通过条件。"
+      ]
+    ],
+    [
+      "什么时候选它，什么时候停在更简单的方案？",
+      [
+        "我会先用一条固定模板验证 10 秒示例，然后只换标题和底片再做第二条，记录改模板花多久、有没有意外改坏字幕或时序。若第二条仍要重写大半代码，说明这项工作还不稳定，先用手工剪辑更合算；若只是切条和转码，直接用 FFmpeg 更短。已有 React 视频代码和组件资产，再比较 Remotion 的迁移成本，不必为了 HTML 另起一套。",
+        "仓库代码采用 Apache 2.0，不等于素材、在线 Studio 或第三方服务使用相同条款。也别把别人给的 HTML 当作无害视频：页面中的 JavaScript 会执行。正式服务不要在含凭证的浏览器或能随意访问内网的环境里直接渲染陌生模板。最小成功标准不是 AI 生成一条漂亮片，而是用自己的素材改一处、再导出一条，画面和声音仍按同一套规则对齐。"
+      ]
+    ]
+  ],
+  "figures": [
+    {
+      "after": 2,
+      "kind": "table",
+      "caption": "30 帧/秒：用几个关键帧验证时间线",
+      "headers": [
+        "帧编号（从 0 起）",
+        "画面时刻",
+        "预期"
+      ],
+      "rows": [
+        [
+          "27",
+          "0.9 秒",
+          "只有底片，标题未出现"
+        ],
+        [
+          "39",
+          "1.3 秒",
+          "标题正在淡入"
+        ],
+        [
+          "51",
+          "1.7 秒",
+          "标题已完成淡入"
+        ],
+        [
+          "240",
+          "8 秒",
+          "片尾开始"
+        ],
+        [
+          "299",
+          "约 9.967 秒",
+          "最后一帧仍属于片尾"
+        ]
+      ],
+      "note": "假设标题淡入 0.6 秒。这里是在定义验收点，不是实际渲染结果。"
+    },
+    {
+      "after": 4,
+      "kind": "flow",
+      "caption": "取一帧时，不必先播放前面 239 帧",
+      "rows": [
+        [
+          "给出帧号",
+          "例如目标为第 240 帧"
+        ],
+        [
+          "换算到时间",
+          "30 fps 时定位到 8 秒"
+        ],
+        [
+          "浏览器定位",
+          "时间线和素材进入这一时刻"
+        ],
+        [
+          "取下画面",
+          "把浏览器输出交给后续编码"
+        ]
+      ],
+      "note": "这是单帧画面链；声音单独处理，再与画面合成。"
+    },
+    {
+      "after": 6,
+      "kind": "table",
+      "caption": "八个入口各管哪一段",
+      "headers": [
+        "源码或模块",
+        "阅读问题"
+      ],
+      "rows": [
+        [
+          [
+            "commands/render.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/cli/src/commands/render.ts"
+          ],
+          "渲染命令入口"
+        ],
+        [
+          [
+            "src/compositionContract.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/core/src/compositionContract.ts"
+          ],
+          "页面结构与作品约定"
+        ],
+        [
+          [
+            "services/renderOrchestrator.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/producer/src/services/renderOrchestrator.ts"
+          ],
+          "组织整条渲染流程"
+        ],
+        [
+          [
+            "stages/compileStage.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/producer/src/services/render/stages/compileStage.ts"
+          ],
+          "准备编译后的作品"
+        ],
+        [
+          [
+            "services/frameCapture.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/engine/src/services/frameCapture.ts"
+          ],
+          "定位时刻取得画面"
+        ],
+        [
+          [
+            "services/audioMixer.ts",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/engine/src/services/audioMixer.ts"
+          ],
+          "独立处理音轨"
+        ],
+        [
+          [
+            "studio/README.md",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/studio/README.md"
+          ],
+          "了解浏览器编辑器入口"
+        ],
+        [
+          [
+            "player/README.md",
+            "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/player/README.md"
+          ],
+          "了解嵌入式播放器用途"
+        ]
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "HyperFrames 固定快照与快速入门",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/README.md"
+    ],
+    [
+      "CLI 文档",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/cli/README.md"
+    ],
+    [
+      "核心模块文档",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/core/README.md"
+    ],
+    [
+      "渲染引擎文档",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/engine/README.md"
+    ],
+    [
+      "生产者管线文档",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/packages/producer/README.md"
+    ],
+    [
+      "Apache 2.0 许可证",
+      "https://github.com/heygen-com/hyperframes/blob/5cbd5ef030284ca0bcb43fbf746e8427b165b994/LICENSE"
+    ],
+    [
+      "Remotion 的帧模型",
+      "https://www.remotion.dev/docs/use-current-frame"
+    ],
+    [
+      "Remotion 许可",
+      "https://www.remotion.dev/docs/license"
+    ],
+    [
+      "FFmpeg 官方滤镜文档",
+      "https://ffmpeg.org/ffmpeg-filters.html"
+    ]
+  ]
+}
