@@ -1,0 +1,239 @@
+{
+  "slug": "vllm-ascend",
+  "repo": "vllm-project/vllm-ascend",
+  "title": "vLLM Ascend：同一个模型接口，怎样把推理搬到昇腾？",
+  "summary": "从一条客服请求讲起，拆开 vLLM 调度、昇腾执行、KV 缓存和真实压测；再比较 SGLang Ascend 与 MindIE Motor。",
+  "tags": [
+    "AI 基础设施",
+    "昇腾",
+    "推理部署",
+    "Python"
+  ],
+  "date": "2026-12-17",
+  "observed": "2026-12-17 08:53（北京时间）",
+  "starsToday": 6,
+  "trending": "https://github.com/trending",
+  "format": "deep",
+  "takeaway": "看懂哪些改动在应用层、哪些在芯片后端，以及如何验证能跑、跑对、跑得划算。",
+  "verdict": [
+    [
+      "它做什么",
+      "把昇腾 NPU 接入 vLLM，让已有的模型服务接入方式可以留在原地，把推理计算交给昇腾。"
+    ],
+    [
+      "解决什么问题",
+      "避免为了换加速卡而另写一套聊天 API 和请求调度；把设备差异放进插件、算子与运行时。"
+    ],
+    [
+      "实用价值",
+      "手里有昇腾机器且已用 vLLM，值得先做单机试点。只有 CUDA 显卡，或模型权重和量化格式尚无匹配支持，不建议为了用这个项目换设备。"
+    ]
+  ],
+  "diagram": [
+    [
+      "应用发请求",
+      "客户端仍可走 OpenAI 兼容格式"
+    ],
+    [
+      "引擎排队和分批",
+      "vLLM 跟踪每个请求和 KV 缓存"
+    ],
+    [
+      "昇腾执行",
+      "插件把每轮计算交给 NPU 并返回结果"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "先选你要替换的是引擎还是服务管理层",
+    "headers": [
+      "方案",
+      "核心位置",
+      "什么时候优先选"
+    ],
+    "rows": [
+      [
+        "vLLM Ascend",
+        "vLLM 的昇腾平台插件",
+        "已有 vLLM 运维和 API 接入，要尽量少改应用"
+      ],
+      [
+        [
+          "SGLang Ascend",
+          "https://sgl-project.github.io/platforms/ascend/ascend_npu.html"
+        ],
+        "另一套推理引擎及昇腾后端",
+        "目标模型和常见长前缀在它的版本上支持更合适，或团队已经使用 SGLang"
+      ],
+      [
+        [
+          "MindIE Motor",
+          "https://www.hiascend.com/en-sg/document/detail/en/mindie/320/servicedeploy/servicedev/docs/en/user_guide/features/supported_inference_engines.md"
+        ],
+        "面向集群的服务与管控层，可接多种推理引擎",
+        "要管多实例路由和部署，并不必然替换 vLLM Ascend"
+      ]
+    ]
+  },
+  "sections": [
+    [
+      "换卡最容易误会的地方：模型、引擎和芯片是三件事",
+      [
+        "想象一个客服网站要回答退换货问题。模型就像掌握语言能力的员工；vLLM 像排班员，决定先处理谁、哪些请求可以并在一起；芯片负责实际计算。vLLM Ascend 负责把排班员下达的工作交给昇腾执行。它既不是一个新的大模型，也不会替你训练原来的模型。",
+        "前端沿用兼容接口不等于后端完全一样。聊天模板、停止词、工具调用结果格式、长上下文上限，都可能随模型、版本或启动配置变化。迁移时应该先留住客户端，再把原服务和新服务并行跑一组真实请求。"
+      ]
+    ],
+    [
+      "动手例子：同一个问题怎样走完整条链",
+      [
+        "先用上游快速入门选的 Qwen3-0.6B 跑通冒烟测试：由运维在匹配的昇腾环境起服务，用 OpenAI 兼容端点发一条「用一句话说明七天无理由退货」的请求。验收是 HTTP 成功、返回文本可读、流式模式有结束信号并且不会卡住；这个小模型是用来验通链路，不代表线上客服质量。",
+        "现在假设模拟业务有两条请求，分别带 1,000 和 200 个输入 token，并各生成 50 个 token。首阶段处理输入共 1,200 个 token；随后输出总量是 100 个 token。若两条请求都在同一设备且同时进入解码，它们可以合并到同一轮，各前进一个 token。50 轮只是理想化示意，不含排队、分块、采样差异和不同的结束条件。"
+      ]
+    ],
+    [
+      "为什么长提示和长答案是两种负载",
+      [
+        "首轮读入提示称为 prefill（预填充），可对提示中的多个位置并行做较多计算；之后 decode（解码）逐步生成，每轮都会用到之前位置的注意力中间结果。把已经算出的键和值放在 KV 缓存，就不必生成每个新词时从头重算整段对话。代价是对话越长、同时在线请求越多，占用的设备内存通常越大。",
+        "连续批处理的关键不在于为所有请求凑齐固定批，而在于让完成的请求退出、让新请求加入后续轮次。同一个服务如果一会儿输入大段资料、一会儿短问短答，平均吞吐并不能描述用户体感。至少把首 token 延迟和生成期间的 token 间隔分开看。"
+      ]
+    ],
+    [
+      "源码路径：从安装入口追到真正执行",
+      [
+        "先看 setup.py 的 vllm.platform_plugins 注册项。vLLM 加载插件时，vllm_ascend/__init__.py 的 register 返回 NPUPlatform 类路径；另有通用插件入口负责注册模型加载器、缓存连接器等，并在引擎初始化前应用需要的兼容补丁。它不是只给命令名加了前缀。",
+        "接着看 platform.py 如何校验配置和选择 worker。在常见的 worker 路径，worker/worker.py 的 NPUWorker.execute_model 收到调度结果，并交给 model_runner.execute_model；新执行路径可以继续追 worker/v2/model_runner.py，注意力与加速算子分别从 attention、ops、csrc 找。源码含不同硬件路径，不要把一个 worker 的设置当成所有卡型的默认值。"
+      ]
+    ],
+    [
+      "估算设备内存：先弄清哪部分最先吃满",
+      [
+        "用一个教学模型估算，不冒充 Qwen3-0.6B 的参数：32 层、每层 8 个 KV 头、每头 128 维、BF16 每元素 2 字节。每个 token 的 KV 理论大小是 2（K 和 V）×32×8×128×2＝131,072 字节，也就是 128 KiB。只算缓存，一条 4,096 token 请求约 512 MiB；八条同长请求、无共享约 4 GiB。",
+        "模型权重、激活、预留缓冲、图捕获开销并未包含在这 4 GiB。缓存块取整、并行切分、共享前缀、KV 数据类型及模型结构都可能改写实际值。看到显存不足时，先分辨是在加载权重时失败，还是高并发下缓存空间不足；只有后一种才应优先考虑限制上下文或并发。"
+      ]
+    ],
+    [
+      "部署门槛：Docker 镜像不是昇腾驱动",
+      [
+        "从与你要部署的版本对应的硬件、模型和功能矩阵开始，把卡型、宿主驱动、CANN、PyTorch、torch_npu、vLLM 与插件版本作为一套记录。容器能固定大部分用户态依赖，但必须看得见宿主的设备和驱动。容器内看不见 NPU 时，先查容器运行时和设备映射，不要盲目重装模型。",
+        "审阅的是固定主分支快照；它可能比上游标成稳定的 v0.30.0.post2 更新，不能拼用两者的安装说明。多卡以后，还要分别核对集体通信、并行方式和服务拓扑。测试新版本时留好旧镜像与配置，出问题优先回滚整套组合，别只换一个 Python 包。"
+      ]
+    ],
+    [
+      "怎么验证：按应用结果、用户体感、容量三次过关",
+      [
+        "先用真实样本验证答案格式、流式逻辑、长文本截断、并发时的错误码。若依赖工具调用或结构化输出，确保这些样本进入回归集。仓库把单元和端到端测试分开放；看单测可以理解分支行为，但单测通过不能替代目标卡型上的实际部署。",
+        "然后固定模型、精度、最大输出和输入分布，在单用户与 8、32 并发下分开记录吞吐、首 token 延迟 P50/P95、后续 token 间隔 P95、超时率与内存峰值。用同样的流量比较 vLLM Ascend 与 SGLang；如果只拿各自最漂亮的吞吐峰值比较，首词延迟和失败请求往往就被藏起来了。"
+      ]
+    ],
+    [
+      "什么时候值得花时间，什么时候停下",
+      [
+        "已部署 vLLM 且拿到了昇腾资源，第一周的正确目标是同一批请求可跑、可测、可回滚。只有缺乏昇腾资源的笔记本，不适合拿来验证这个后端；如果只是想让业务能用模型而不想维护芯片栈，先评估托管 API 也合理。",
+        "插件仓库是 Apache 2.0；权重和运行时依赖各有自己的条款，不能用插件许可代替审核。本文静态核对了代码、文档与测试目录，未在昇腾设备上部署或压测，示例里的数字不是厂商或本站跑分。"
+      ]
+    ]
+  ],
+  "figures": [
+    {
+      "after": 2,
+      "kind": "flow",
+      "caption": "同一条请求如何抵达昇腾",
+      "rows": [
+        [
+          "兼容 API",
+          "收消息并把文字切成 token"
+        ],
+        [
+          "引擎",
+          "安排 prefill 和 decode"
+        ],
+        [
+          "昇腾 worker",
+          "执行计算并复用 KV 缓存"
+        ],
+        [
+          "流式返回",
+          "逐批送出新生成的文本"
+        ]
+      ]
+    },
+    {
+      "after": 5,
+      "kind": "table",
+      "caption": "教学模型的 KV 内存账单",
+      "headers": [
+        "场景",
+        "计算",
+        "理论占用"
+      ],
+      "rows": [
+        [
+          "每个 token",
+          "2×32×8×128×2 B",
+          "128 KiB"
+        ],
+        [
+          "一条 4,096 token 会话",
+          "4,096×128 KiB",
+          "512 MiB"
+        ],
+        [
+          "八条独立会话",
+          "8×512 MiB",
+          "4 GiB"
+        ]
+      ],
+      "note": "假设 BF16，未计权重、工作区、分块及运行时开销；不是上板实测。"
+    }
+  ],
+  "sources": [
+    [
+      "上游 README 与发布序列",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/README.md"
+    ],
+    [
+      "Python 插件注册配置",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/setup.py#L506-L515"
+    ],
+    [
+      "注册入口",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/vllm_ascend/__init__.py"
+    ],
+    [
+      "昇腾设备平台",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/vllm_ascend/platform.py"
+    ],
+    [
+      "worker 执行入口",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/vllm_ascend/worker/worker.py#L1049-L1084"
+    ],
+    [
+      "V2 模型运行器",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/vllm_ascend/worker/v2/model_runner.py"
+    ],
+    [
+      "硬件快速入门",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/docs/source/getting_started/quick_start.md"
+    ],
+    [
+      "支持矩阵",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/docs/source/user_guide/support_matrix/index.md"
+    ],
+    [
+      "单元测试样例",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/tests/ut/worker/test_worker_v2.py"
+    ],
+    [
+      "Apache 2.0 许可",
+      "https://github.com/vllm-project/vllm-ascend/blob/fdc6fdf55b4445169b76b0cd87521e63c6cff216/LICENSE"
+    ],
+    [
+      "SGLang 昇腾安装文档",
+      "https://sgl-project.github.io/platforms/ascend/ascend_npu.html"
+    ],
+    [
+      "MindIE Motor 支持的引擎",
+      "https://www.hiascend.com/en-sg/document/detail/en/mindie/320/servicedeploy/servicedev/docs/en/user_guide/features/supported_inference_engines.md"
+    ]
+  ]
+}
