@@ -1,0 +1,309 @@
+{
+  "slug": "ui-ux-pro-max",
+  "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+  "title": "UI/UX Pro Max：让 AI 先学会设计，再写界面",
+  "summary": "从一个手机地图查询页出发，拆解设计知识库、BM25 搜索、规则引擎和可复用设计规范。看懂它为什么不是另一个生成网页的大模型。",
+  "tags": [
+    "AI 智能体",
+    "UI/UX",
+    "设计系统",
+    "Python",
+    "信息检索"
+  ],
+  "date": "2026-12-24",
+  "observed": "2026-12-24 08:53（北京时间）",
+  "starsToday": 1249,
+  "trending": "https://github.com/trending?since=daily",
+  "format": "deep",
+  "takeaway": "能分清设计建议、组件代码与实现效果，知道如何让多个 AI 生成的页面保持一致，以及如何验证设计建议。",
+  "verdict": [
+    [
+      "它做什么",
+      "给 AI 编程助手补上可查询的设计知识和规则，根据产品类型推荐布局、颜色、字体、交互及禁忌，并可保存为项目级规范。"
+    ],
+    [
+      "解决什么问题",
+      "同一个应用的不同页面反复生成，容易出现按钮不统一、手机文字挤成团、复杂数据工具被做成营销首页。"
+    ],
+    [
+      "实用价值",
+      "适合小团队或个人用 AI 做多页面应用。它不是训练好的新模型，也不自动保证用户体验；已有成熟设计规范时不应盲目覆盖。"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "这三类工具并不互相替代",
+    "headers": [
+      "方案",
+      "真正交付",
+      "适合什么场景"
+    ],
+    "rows": [
+      [
+        [
+          "UI/UX Pro Max",
+          "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/README.md"
+        ],
+        "项目设计决策、可检索规则和规范文件",
+        "助手不懂行业界面、不同页面风格漂移"
+      ],
+      [
+        [
+          "shadcn/ui",
+          "https://ui.shadcn.com/docs"
+        ],
+        "可修改的组件源代码和分发机制",
+        "已经知道需要哪些按钮、下拉框和表格，要快速落地"
+      ],
+      [
+        [
+          "Figma Variables",
+          "https://help.figma.com/hc/en-us/articles/15339657135383-Guide-to-variables-in-Figma"
+        ],
+        "设计稿中可复用的值和模式",
+        "由设计师管理规范、审阅成品前的原型"
+      ]
+    ]
+  },
+  "diagram": [
+    [
+      "描述真实产品",
+      "例如手机公共设施地图，需要搜索、筛选和地点详情。"
+    ],
+    [
+      "找知识并定规则",
+      "匹配地图工具类型，选布局、配色与适用约束。"
+    ],
+    [
+      "保存至项目并实现",
+      "共用设计规范；助手写界面，真机测试确认是否好用。"
+    ]
+  ],
+  "sections": [
+    [
+      "为什么 AI 写出的页面容易各长各的？",
+      [
+        "试想要开发一个公共设施查询网站。首页显示地图，点一个标记打开详情，另一页解释资料来源。第一次请 AI 做地图页，第二次又请它写详情页。结果前者绿色、后者紫色，筛选框和正文间距也完全不同。它们都能运行，却不像同一个产品。问题不是 AI 不会画按钮，而是没有一份所有页面都必须遵守的共同设计决策。",
+        "UI 指界面上看得到的东西，UX 指用户从进入到办完事情的体验。设计系统则像装修时统一使用的材料和尺寸清单：品牌色是什么，文字多大，按钮什么时候出现，怎么标记错误。这套仓库先给助手一张建议清单，再由助手写代码；不是让网页凭空更漂亮。"
+      ]
+    ],
+    [
+      "贯穿例子：一张有 100 个地点的手机地图",
+      [
+        "本文假设输入为 GIS dashboard web map、mobile、accessibility、light mode，产品应支持查询 100 个示例公共设施。第一个用户任务是找到一个地点，核对它的位置与资料来源。理想输出不是一张精美截图，而是地图占据主要空间、名单可跟地图联动、分类有文字说明、手机底部弹出详情，并能切回列表。100 是测试规模假设，不是仓库自带的数据。",
+        "上游 GIS 产品规则确实要求注明地图来源、提供图例和文字替代，移动端条件下推荐底部详情面板。它还提供一行地图配色，主色 #0F766E、背景 #F8FAFC、前景 #0F172A。这些是已读取的目录数据，不代表给上述完整提示实跑得到同一结果；资料来源字段、筛选含义和地图交互仍得自己设计。"
+      ]
+    ],
+    [
+      "整体架构：知识库、搜索、组合与落地",
+      [
+        "核心不是再调用一个神秘的设计大模型。知识表是 CSV（普通表格文本文件），分别记录产品类型、UI 风格、配色、字体、页面模式等。Python 的入口 search.py 接收输入，core.py 负责找相关记录，design_system.py 先拿产品类别，再按行业规则组合多个领域的搜索结果，选择建议。助手读取结果之后，才把它翻译成 HTML、React、Flutter 等代码。",
+        "在固定提交的 catalog-summary.json 中，194 种产品对应 194 个配色及规则档案，风格共 89 条，其中 51 条活跃、29 条补充和 9 条废弃。80 是可检索条数，不是独立的现代风格数。字段来自整理与维护的目录，不是 194 次真实用户试验。注意 README 图把检索说成并行；此版本 _multi_domain_search 源码是逐领域循环，不应由示意图推断后台启动五个线程。"
+      ]
+    ],
+    [
+      "机制一：BM25 怎样理解设计词语",
+      [
+        "当你在图书馆找书，书名里出现‘地图’比出现‘系统’往往更有辨识度。BM25 是一种给词匹配打分的算法：考虑词在这条记录出现多少次、在全部记录中是否罕见，以及记录的长度。core.py 的 BM25 类做分词、建立索引和打分；它不是学习用户审美的神经网络。搜索前还会识别别名、部分同义表达和检索领域。",
+        "若输入 webgis maplibre，仓库已有测试期望首项是 GIS 类；如果只输入 analytics dashboard，期望归类到普通分析面板。core.py 的 _search_csv_detailed 对部分查询还会检查最低分和词覆盖率，不够时可返回空结果。也就是说不是无论输什么都强行推荐。不过 generate 在找不到产品类别时会走 General 的默认规则，不能把后续输出看成精准识别。"
+      ]
+    ],
+    [
+      "机制二：规则语言把常识变成条件约束",
+      [
+        "地图用户首先需要读数据而不是欣赏卡片，地图上的半透明控件可能盖住标记。ui-reasoning.csv 第 193 个类别有四项必备约束：地图署名、图例、文字替代、照顾色觉差异的数据配色。如果输入包含 mobile，条件增加底部详情面板；若出现 accessibility，增加键盘操作地图的要求。若表里没有这些知识，即使能找到相似颜色也不一定能设计出正确操作。",
+        "reasoning_contract.py 先将 JSON 条件解析为白名单动作，再从提示中的文字信号匹配，输出 style、pattern、constraint 或 mode 等信息。design_system.py 把条件动作放进实际搜索和选择过程；高密度应用有排除重度模糊效果和转为工具式布局的逻辑，显式亮色偏好会影响风格和调色，指定简体中文还可选择相应中日韩字体组合。规则可解释，但不会替地图写好真实键盘交互，也无法解决数据错误。"
+      ]
+    ],
+    [
+      "机制三：从一句规范变成可复用的文件",
+      [
+        "如果每次新增页面都重新选颜色，第二个助手仍可能与第一个冲突。工具支持把推荐保存到 design-system/项目名/MASTER.md，页面有特例才写 pages/页面名.md。比如地图页需要底部详情、政策说明类页面需要优先长文阅读，两者可保留共同的颜色、字体和按钮设定，但页面布局不同。",
+        "设计 Token 可以理解为给尺寸、颜色起稳定名字：如主色和卡片文字色，而不是在十个页面各自复制十六进制色值。--tokens css 路径支持输出 tokens.json 和 tokens.css，前者是 DTCG 风格结构，后者供 CSS 引用。默认不会覆盖旧规范；源码用排他创建阻止普通的同名覆盖，已有单个文件也可能被跳过，不是多文件事务。要使主题统一仍需真实页面引用这些值，而且页面覆盖文件本身不会生成一套独立的 token 文件。"
+      ]
+    ],
+    [
+      "读源码应该先看哪里？",
+      [
+        "从 .claude/skills/ui-ux-pro-max/SKILL.md 理解助手的设计流程，再打开 src/ui-ux-pro-max/scripts/search.py 看 CLI 参数到设计系统生成入口。接着查 core.py 的检索、缓存和拒答判断，再读 design_system.py 的 generate、_apply_reasoning 与 persist_design_system。想修改某类产品知识，从 data/products.csv、data/ui-reasoning.csv、data/colors.csv 三张表交叉核对。",
+        "如果需要理解为什么安装到不同助手时目录不同，另一路是 cli/src/commands/init.ts 与 utils/template.ts。gallery/ 是展示风格的网页，projects/ 有示例工程；stack/ 提供另一个审查流程和工具。它们不是每次搜索都要启动的服务。建议先沿核心 Python 入口读一条产品类别，再去看安装器，而不是试图理解全部模板。"
+      ]
+    ],
+    [
+      "如何验证它到底有没有帮助？",
+      [
+        "先固定同一版本和同一份无隐私的需求，准备三类对照：已知 GIS 查询、普通 dashboard、无关随机词。检查首项分类、条件命中、是否触发默认规则。仓库的 test_map_product_types.py 就定义了地图与相邻产品路由案例，还核验规则要求地图署名；这是已看到的测试源码，并不意味着本站执行过测试。",
+        "然后做 A/B：同一助手和项目，A 只用需求，B 增加人工审阅后的统一规范。每组实现地图与详情页，使用 375px 宽的手机视口，逐一检查找地点、筛选、点标记后列表同步、返回状态、文字完整和颜色之外的区别。至少记录任务能否完成、错误次数和主题值是否一致；若 B 的图更漂亮但完成任务更慢，不算进步。检查键盘、屏幕阅读器和减少动态效果设置，而不是将目录里的可访问性标签当认证。"
+      ]
+    ],
+    [
+      "安装、使用边界与最终选择",
+      [
+        "项目根许可证为 MIT，CLI 可按平台生成项目本地的 skill，也有全局路径和覆盖选项。先审阅固定版本的脚本及安装器，使用隔离的空项目，查看 dry-run 计划，不要第一次就在所有工作区装全局规范。核心搜索脚本使用 Python 标准库；CLI 安装器另外涉及 Node 和 npm。字体、图标来源另有快照和许可记录，使用外部素材仍要核对自己的具体授权。本文只静态读取候选项目，没有安装、执行或测量其运行速度。",
+        "我会把它当作新应用的设计顾问：先选出页面类型和真实用户任务，再生成并人工批准一次规范，最终用 shadcn/ui 或自有组件完成开发。已有设计师维护的 Figma 变量和成熟组件时，应让现有规范优先。这套工具能减少无意义的审美漂移，但越是特殊的业务、游戏全屏交互或复杂地图，越要在真实任务里验证，而不是仅因登上热榜就换掉已有设计。"
+      ]
+    ]
+  ],
+  "figures": [
+    {
+      "after": 2,
+      "kind": "table",
+      "caption": "地图页从需求到验收",
+      "headers": [
+        "需求",
+        "建议设计",
+        "人工验收"
+      ],
+      "rows": [
+        [
+          "查询地点",
+          "地图与名单并列或切换",
+          "选中标记后匹配同一条记录"
+        ],
+        [
+          "多种设施",
+          "颜色加文字及图例",
+          "不能只依靠辨色识别类别"
+        ],
+        [
+          "手机细节",
+          "底部详情面板",
+          "查看和关闭详情不丢筛选状态"
+        ],
+        [
+          "数据可信",
+          "显示来源链接",
+          "原始出处可打开"
+        ]
+      ],
+      "note": "用假设的 100 个地点设计测试数据；不是项目自带演示或执行结果。"
+    },
+    {
+      "after": 4,
+      "kind": "flow",
+      "caption": "检索和规则如何合作",
+      "rows": [
+        [
+          "输入产品描述",
+          "将查询交给产品领域搜索。"
+        ],
+        [
+          "词频与匹配评分",
+          "BM25 检索并应用证据门槛。"
+        ],
+        [
+          "匹配产品规则",
+          "按类别查表，激活符合条件的动作。"
+        ],
+        [
+          "组合设计建议",
+          "多个领域分别检索后选择合适风格、颜色、字体及模式。"
+        ],
+        [
+          "保存并实际实现",
+          "输出规范，助手据此创建界面，最后人工验收。"
+        ]
+      ],
+      "note": "按代码逻辑绘制；箭头表示数据与决策顺序，不表示多线程。"
+    },
+    {
+      "after": 6,
+      "kind": "table",
+      "caption": "哪些东西应该共用？",
+      "headers": [
+        "内容",
+        "所在层级",
+        "示例"
+      ],
+      "rows": [
+        [
+          "MASTER.md",
+          "全局规范",
+          "主色、文字、按键状态"
+        ],
+        [
+          "tokens.json / tokens.css",
+          "全局可复用值",
+          "主色、间距、字体名称"
+        ],
+        [
+          "pages/map.md",
+          "页面特例",
+          "地图面板、图例和底部详情"
+        ],
+        [
+          "页面源代码",
+          "最终实现",
+          "实际交互与样式"
+        ]
+      ],
+      "note": "文件只是契约；是否遵守取决于实现与测试。"
+    }
+  ],
+  "sources": [
+    [
+      "README：整体功能与版本说明",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/README.md"
+    ],
+    [
+      "目录统计与数据快照",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/data/catalog-summary.json"
+    ],
+    [
+      "CLI 搜索入口",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/search.py"
+    ],
+    [
+      "BM25 与检索边界",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/core.py"
+    ],
+    [
+      "条件规则解释器",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/reasoning_contract.py"
+    ],
+    [
+      "设计系统组合与保存",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/design_system.py"
+    ],
+    [
+      "地图类别与配色",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/data/products.csv"
+    ],
+    [
+      "地图条件规则",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/data/ui-reasoning.csv"
+    ],
+    [
+      "配色数据",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/data/colors.csv"
+    ],
+    [
+      "地图路由测试",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/tests/test_map_product_types.py"
+    ],
+    [
+      "设计 token 测试",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/src/ui-ux-pro-max/scripts/tests/test_design_system_tokens.py"
+    ],
+    [
+      "助手技能入口",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/.claude/skills/ui-ux-pro-max/SKILL.md"
+    ],
+    [
+      "CLI 安装入口",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/cli/src/commands/init.ts"
+    ],
+    [
+      "仓库许可证",
+      "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/96cb393334889490f551333ebbc0257852df712e/LICENSE"
+    ],
+    [
+      "shadcn/ui 文档",
+      "https://ui.shadcn.com/docs"
+    ],
+    [
+      "Figma 变量指南",
+      "https://help.figma.com/hc/en-us/articles/15339657135383-Guide-to-variables-in-Figma"
+    ]
+  ]
+}
