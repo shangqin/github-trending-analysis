@@ -1,0 +1,379 @@
+{
+  "slug": "horizon",
+  "repo": "Thysrael/Horizon",
+  "title": "Horizon：把数十个新闻源变成一份有取舍的 AI 简报",
+  "summary": "从一份五条科技早报出发，拆解多源采集、编辑规则、两层去重、评分配额、来源引用与发布链路，理解怎样做一个可验证的个人新闻雷达。",
+  "tags": [
+    "AI 应用",
+    "信息聚合",
+    "Python",
+    "RSS",
+    "自动化",
+    "MCP"
+  ],
+  "date": "2026-12-25",
+  "observed": "2026-12-25 08:53（北京时间）",
+  "starsToday": 361,
+  "trending": "https://github.com/trending?since=daily",
+  "format": "deep",
+  "takeaway": "能判断新闻雷达与订阅阅读器的区别，理解一条报道如何采集、分类、去重、打分、补充背景并发布；知道为什么高分不等于可靠。",
+  "verdict": [
+    [
+      "它做什么",
+      "把 RSS、GitHub、论坛等来源中的文章送进一条可配置的编辑流水线，按领域选题，生成多语言简报并归档或推送。"
+    ],
+    [
+      "解决什么问题",
+      "读者不必逐一打开十几个网站，重复消息不必读十遍，科技新闻、工程文章与财经事件可以采用不同评价标准。"
+    ],
+    [
+      "实用价值",
+      "适合需要持续跟踪行业的小团队和个人。可用它承担粗筛与整理，但重大快讯仍需人工核实，不等于实时资讯、独立事实核查或投资信号。"
+    ]
+  ],
+  "comparison": {
+    "kind": "table",
+    "caption": "选型：这三种工具处于不同环节",
+    "headers": [
+      "方案",
+      "核心职责",
+      "什么时候选"
+    ],
+    "rows": [
+      [
+        [
+          "Horizon",
+          "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/README.md"
+        ],
+        "采集、按主题评分、合并、补背景并生成简报",
+        "你每天只有十分钟，需要主动筛选后再读"
+      ],
+      [
+        [
+          "FreshRSS",
+          "https://github.com/FreshRSS/FreshRSS"
+        ],
+        "自托管 RSS 聚合阅读器",
+        "你想按订阅原样阅读、自己决定重要性"
+      ],
+      [
+        [
+          "RSSHub",
+          "https://github.com/DIYgod/RSSHub"
+        ],
+        "将多种站点的更新转换为订阅源",
+        "缺少 RSS 时补齐采集入口，可与前两者搭配"
+      ]
+    ],
+    "note": "FreshRSS 和 RSSHub 是相邻替代或上游组件，本表不把它们当作同类 AI 编辑器，也没有做速度或收费比较。"
+  },
+  "diagram": [
+    [
+      "统一采集",
+      "不同来源转换成相同的内容记录"
+    ],
+    [
+      "编辑与选题",
+      "分类、评分、合并重复、控制数量"
+    ],
+    [
+      "整理与交付",
+      "补背景和引用，生成语言版本并归档"
+    ]
+  ],
+  "sections": [
+    [
+      "新闻太多，问题并不是没有搜索工具",
+      [
+        "想象你每天上班前要了解 AI、云计算和开源项目。你关注三个实验室的公告、GitHub 发布记录和几个科技媒体。第一家宣布新模型后，另外五家转述，论坛又出现一个讨论帖。读者真正关心的是有没有新能力、谁证实了它，以及是否影响工作，而不是一早收到七条相似标题。",
+        "Horizon 像一个编辑部：记者负责从多地收集稿件，编辑判断哪些稿件属于同一事件、是否值得报道，再把选中的文章加上背景。RSS 是供程序定期读取的更新列表；它提供素材而不替你判断价值。这个项目的重点恰是把素材变为专题简报，不是又一个搜索引擎，也不承诺网罗全网。",
+        "如果你维护一个技术团队，还可以每天同时读两份不同简报：工程组重视真实改进、可以复用的经验和源代码，管理者关心行业政策、产品变化和交付风险。两者可以接入相同的信息源，却不应得到相同的排序。把选题标准写成文件和值得讨论的指标，比不断修改一段长提示词更便于交接与维护。"
+      ]
+    ],
+    [
+      "贯穿例子：八条稿件如何只剩四条",
+      [
+        "以下是虚构的例子，不代表真实新闻、运行效果或模型评分。某天抓到八条：A 新模型官方发布和带追踪参数的同一链接 B；C 媒体报道同一发布；D GPU 新品公告；E 科技传言；F 工程深读；G 财经公告；H 无关广告。假设 A/B 合并，之后分别得到 9、8、8.5、4、7.5、8、2 分，其中 C=8，D=8.5，E=4，F=7.5，G=8，H=2。",
+        "设三个领域最低分均为7、科技最多2条、工程和财经各最多1条、总上限5条。先剔除 E、H，再将 A、C 当作同一事件合并，最终留下 A、D、G、F 共四条，不需要凑满五条。读者收到的内容应包含标题、事实摘要、必要背景和可以打开的来源。表中的数字是为了说明算法，不是 Horizon 实测数据。"
+      ]
+    ],
+    [
+      "整体架构：统一记录是中间的接线板",
+      [
+        "仓库以 Python 为主体。RSS、Hacker News、GitHub 等来源的返回格式不同。src/models.py 中 ContentItem 统一存放 id、source_type、title、url、content、published_at、comments、metadata、profile 与 processing，这样后面不用关心一条文章从哪种接口采集。评论被建模为结构化对象，而不是直接与正文混成字符串。",
+        "src/orchestrator.py 的 HorizonOrchestrator.run 串起各阶段：先确定时间窗口，异步采集，检查来源是否全部失败，然后按链接合并、分析、选择简报项、补充内容、生成各语言版本并归档。分析结果另存到 ProcessingResult，由分类、打分结果、按语言组织的产物组成。模型输出不是直接拼到网页上的唯一输入。"
+      ]
+    ],
+    [
+      "机制一：Profile 是编辑准则，而非个人账号",
+      [
+        "新闻、教程和财报不能用同一把尺子。2.0 的 Profile 把编辑规则拆成四个文件：match.md 描述适合什么类型；analysis.md 定义打分标准；profile.json 规定输出块和允许使用的工具；enrichment.md 说明怎样写深度内容。内置 tech-news、tech-blog、finance-news 等类别。运行时 config.json 才放订阅地址与个人阈值。",
+        "src/ai/classifier.py 的 ContentClassifier.resolve 支持指定来源所属 profile，也可以给模型候选列表或让它自动匹配。src/ai/analyzer.py 的 ContentAnalyzer 依据已选择的准则形成0–10的分数、理由、摘要与标签。按评分文档，解析校验失败会尝试修复，仍失败可留下空分。空分不应被误认为零风险；配置阈值时未评分项无法通过。高分也只是编辑准则下的价值判断，不是可信度概率。"
+      ]
+    ],
+    [
+      "机制二：链接重复和事件重复是两回事",
+      [
+        "同一网页可能附带 utm 参数或锚点。src/processing/deduplication.py 生成规范化键，忽略常见追踪参数和锚点，保留其他有意义的查询参数及顺序，也保留协议与非默认端口差异。同一链接且指定的 profile 路由一致才归组，从副本中按正文和评论信息量挑主项，保留独特内容与评论。用于占位的链接不会因相同地址误合并。",
+        "不同媒体的 URL 完全不同，讲的却可能还是同一次模型发布。orchestrator 在评分后按 profile 分组，将标题、标签和摘要交给模型提出重复索引；deduplication 验证索引，利用并查集（把相互关联的项归到一个集合）合并重叠分组，再选最高分为主项。答案若无法解析，可能跳过主题去重。这里有误合并风险：发布、修复和监管跟进看似同主题却属于不同事件。用户必须抽查原文，不能把合并当事实核验。",
+        "有一个重要的反例：早晨看见厂商宣布一款模型，下午媒体报道称厂商撤回部分功能。两者共享产品名，但前者讲发布，后者讲变化，应分别保留。针对历史窗口重复采集，同样要区分报道的发布时间、事件发生的时间与本次发现时间。当前代码里的合并与历史搜索并不等于跨日完整事件数据库，重大快讯服务应自行验证这一点。"
+      ]
+    ],
+    [
+      "机制三：控制篇幅，避免高分主题垄断",
+      [
+        "src/processing/filtering.py 的 apply_balanced_digest 执行朴素而可解释的选择：稳定按分数降序扫描，检查该分类所属组是否达到上限，没达到就纳入，直到总数量上限。分组可依据 metadata.category 或分类后的 profile；如果某类同时出现于多组，配置顺序在前的组优先。上限是限额，不是保证每类必有内容的最低配额。",
+        "例子中科技最多2条，即使还有三条9分的科技消息，也不能凭高分挤掉所有其他领域。源码还包含针对 X 讨论补充后的再次分析：先选择候选，重新计算资格，再执行配额，因此不应先占名额后永不重新判断。打分不佳的内容被提前排除，可减少后续补背景的模型调用；真实节省取决于输入、所选模型、重试和工具费用。"
+      ]
+    ],
+    [
+      "机制四：补背景、引用、翻译与交付",
+      [
+        "初筛之后才进入 ContentEnricher。以 tech-news 的 profile.json 为例，summary 是必选主块，background 可调用 history_search 和 web_search，impact 和 community_discussion 可选。history 读取历史简报关联旧消息，工具结果转成来源；ContentArtifact 记录 language、title、blocks、sources 等字段。每个内容块可以引用 source_refs，读者据此追溯。工具能找到链接不表示正文结论正确，尤其要检查网页发布时间与事实有效期。",
+        "DailySummarizer 将条目按 profile 划组、按配置语言生成 Markdown。StorageManager 负责编写状态与归档；orchestrator 将简报保存到 data/summaries，并可复制到 docs 供静态站发布。电子邮件、 webhook 或微信属于外部交付，不是采集必须条件。源码测试显示全部补充失败时终止发布，部分失败时过滤失败项；但没有实际运行，不代表所有网络故障都能自动恢复。"
+      ]
+    ],
+    [
+      "源码阅读地图：从入口到最终网页",
+      [
+        "推荐先读 README 和 docs/profiles.md，不必从几百行编排器开头逐行硬读。src/main.py 和 src/_cli.py 是入口，src/models.py 看数据如何表达，src/orchestrator.py 找完整步骤，再进 src/scrapers/rss.py 看素材如何进来、src/ai/classifier.py 与 analyzer.py 看选择标准，src/processing 两个模块看合并和限额。",
+        "最后从 src/ai/enricher.py 到 src/ai/summarizer.py、src/storage/manager.py 跟踪产物，src/mcp/server.py 与 service.py 提供另一种调用方式：MCP 是把工具接口交给支持该协议的 AI 助手，不需要把所有子任务塞到同一个聊天提示中。目录图只描述主要路径，邮件、提取器、CLI、向导和模型供应商适配仍是分开的实现。"
+      ]
+    ],
+    [
+      "怎样小成本验证，什么时候不该直接上线",
+      [
+        "官方 README 推荐 Python 3.11.5+ 和 uv，提供 Docker 和 GitHub Actions（定时模板初始为禁用状态）。MIT 许可证允许按许可条件复用代码，不会自动赋予文章、图片、登录数据或外部接口的再分发权。先选少量获准公开 RSS、仅本地 Markdown、无登录 Cookie、不配置外部推送，并查看选用模型和搜索工具费用及数据政策；公开静态站不应暴露 API 密钥、私人新闻源和原文全文。",
+        "用八条虚构样本人工写出预期，再在隔离环境比较输出。仓库已有 test_cross_source_duplicates.py、test_topic_dedup.py、test_balanced_digest.py、test_fetch_reporting.py 和 test_enrichment_publication.py，可以检查链接规范化、配额、源故障与输出失败边界。本文只核对了固定提交的源码和测试定义，未安装、未执行候选代码、未实际调用模型。真正的试验要记录抓取成功率、人工判断的误合并率、漏报和每份简报成本。若目标是分钟级重大消息，必须额外设计轮询、事件时间和去重状态、核验及故障报警；不能把每日脚本直接当实时监控。",
+        "验收时可以给两个源分别返回同一链接和不同文字，核对最终是否只剩一个条目且保留各自来源信息；再提供两个不同事件却共享公司名的稿件，人工检查是否误合并；模拟一个源失效，在其他源仍有内容时报告应标明部分缺失，全部失败则不应该冒充无新闻。若一周内经常漏掉真正重要的事件，应先扩大可信来源和修正编辑阈值，而不是盲目降低全部分类门槛。"
+      ]
+    ]
+  ],
+  "figures": [
+    {
+      "after": 2,
+      "kind": "table",
+      "caption": "八条假想稿件经三道筛选",
+      "headers": [
+        "稿件",
+        "假设分数",
+        "最终去向"
+      ],
+      "rows": [
+        [
+          "A、B 同链接",
+          "9（合并后）",
+          "A 保留"
+        ],
+        [
+          "C 同一发布不同媒体",
+          "8",
+          "归入 A"
+        ],
+        [
+          "D 新品",
+          "8.5",
+          "保留"
+        ],
+        [
+          "E 传言",
+          "4",
+          "阈值淘汰"
+        ],
+        [
+          "F 工程文章",
+          "7.5",
+          "保留"
+        ],
+        [
+          "G 财经公告",
+          "8",
+          "保留"
+        ],
+        [
+          "H 广告",
+          "2",
+          "阈值淘汰"
+        ]
+      ],
+      "note": "假设评分与配额，仅用于理解过程。A/B 合并发生在模型打分之前。"
+    },
+    {
+      "after": 3,
+      "kind": "flow",
+      "caption": "从输入到输出的数据形态",
+      "rows": [
+        [
+          "时间窗与采集",
+          "内容记录和来源状态"
+        ],
+        [
+          "同链接合并",
+          "信息最丰富的记录与独立评论"
+        ],
+        [
+          "分类与分析",
+          "Profile、0–10分、摘要和标签"
+        ],
+        [
+          "事件合并与限额",
+          "通过阈值且保留的主题"
+        ],
+        [
+          "生成内容块",
+          "按语言附来源和背景"
+        ],
+        [
+          "归档与推送",
+          "Markdown、Pages 或可选通知"
+        ]
+      ],
+      "note": "这是主流程的概念图，部分来源讨论补充后有重打分与复筛。"
+    },
+    {
+      "after": 8,
+      "kind": "table",
+      "caption": "按阅读目标找关键文件",
+      "headers": [
+        "入口",
+        "要看什么"
+      ],
+      "rows": [
+        [
+          [
+            "models.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/models.py"
+          ],
+          "统一内容与分析数据结构"
+        ],
+        [
+          [
+            "orchestrator.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/orchestrator.py"
+          ],
+          "采集、筛选、丰富和发布顺序"
+        ],
+        [
+          [
+            "classifier.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/classifier.py"
+          ],
+          "显式分类和自动匹配"
+        ],
+        [
+          [
+            "deduplication.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/processing/deduplication.py"
+          ],
+          "两种去重"
+        ],
+        [
+          [
+            "filtering.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/processing/filtering.py"
+          ],
+          "分数排序与篇幅配额"
+        ],
+        [
+          [
+            "enricher.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/enricher.py"
+          ],
+          "工具与内容块"
+        ],
+        [
+          [
+            "summarizer.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/summarizer.py"
+          ],
+          "输出视图"
+        ],
+        [
+          [
+            "storage/manager.py",
+            "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/storage/manager.py"
+          ],
+          "文件归档"
+        ]
+      ]
+    }
+  ],
+  "sources": [
+    [
+      "项目 README（固定提交）",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/README.md"
+    ],
+    [
+      "编辑规则设计",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/docs/profiles.md"
+    ],
+    [
+      "评分流程",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/docs/scoring.md"
+    ],
+    [
+      "模型定义",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/models.py"
+    ],
+    [
+      "编排器",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/orchestrator.py"
+    ],
+    [
+      "去重实现",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/processing/deduplication.py"
+    ],
+    [
+      "配额实现",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/processing/filtering.py"
+    ],
+    [
+      "分类实现",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/classifier.py"
+    ],
+    [
+      "科技新闻 Profile",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/profiles/tech-news/profile.json"
+    ],
+    [
+      "内容增强",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/enricher.py"
+    ],
+    [
+      "摘要生成",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/ai/summarizer.py"
+    ],
+    [
+      "MCP 接口",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/src/mcp/README.md"
+    ],
+    [
+      "发布故障测试",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/tests/test_enrichment_publication.py"
+    ],
+    [
+      "配额测试",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/tests/test_balanced_digest.py"
+    ],
+    [
+      "去重测试",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/tests/test_cross_source_duplicates.py"
+    ],
+    [
+      "来源失败测试",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/tests/test_fetch_reporting.py"
+    ],
+    [
+      "许可证",
+      "https://github.com/Thysrael/Horizon/blob/4791f6bf46553cd46e2aef6ed8e6c0275745c208/LICENSE"
+    ],
+    [
+      "FreshRSS 官方仓库",
+      "https://github.com/FreshRSS/FreshRSS"
+    ],
+    [
+      "RSSHub 官方仓库",
+      "https://github.com/DIYgod/RSSHub"
+    ]
+  ]
+}
